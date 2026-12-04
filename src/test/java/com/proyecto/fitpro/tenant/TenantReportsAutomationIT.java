@@ -250,6 +250,47 @@ class TenantReportsAutomationIT {
             "diaSemana", "MONDAY", "hora", "07:30", "capacidad", capacity, "duracionMinutos", 30)));
     }
 
+    @Test
+    void verifiesSelectedGymWithoutAllowingHeaderToSelectIt() throws Exception {
+        GlobalIdentity manager = identity(north, GYM_OWNER);
+        memberships.saveAndFlush(new TenantMembership(manager, south, GYM_ADMIN, TenantMembership.Status.ACTIVE));
+        MockHttpSession session = login(manager, north);
+        write(post(AUTH + "/gym"), session, Map.of("slug", south.getSlug())).andExpect(status().isOk());
+
+        mvc.perform(get(REPORTS + "/dashboard").session(session).header("X-Fortiva-Tenant", north.getSlug()))
+            .andExpect(status().isConflict());
+        var draft = Map.of("nombre", "Clase de prueba", "capacidad", 4,
+            "diaSemana", "MONDAY", "hora", "07:30", "duracionMinutos", 30);
+        write(post("/api/v1/classes").header("X-Fortiva-Tenant", north.getSlug()), session, draft)
+            .andExpect(status().isConflict());
+        mvc.perform(get(REPORTS + "/dashboard").session(session).header("X-Fortiva-Tenant", south.getSlug()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.zonaHoraria").value("Pacific/Honolulu"))
+            .andExpect(jsonPath("$.clases").value(0))
+            .andExpect(header().string("Referrer-Policy", "no-referrer"))
+            .andExpect(header().string("Content-Security-Policy", containsString("default-src 'none'")));
+        mvc.perform(post(AUTH + "/gym").session(session).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("slug", north.getSlug()))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void revalidatesRoleMembershipAndCredentialsDuringTheSameSession() throws Exception {
+        GlobalIdentity manager = identity(north, GYM_OWNER);
+        jdbc.update("UPDATE global_identity SET platform_role = 'SUPER_ADMIN' WHERE id = ?", manager.getId());
+        MockHttpSession session = login(manager, north);
+        mvc.perform(get(REPORTS + "/dashboard").session(session)).andExpect(status().isOk());
+        write(post(AUTH + "/gym"), session, Map.of("slug", south.getSlug())).andExpect(status().isForbidden());
+        write(post(AUTH + "/gym"), session, Map.of("slug", north.getSlug())).andExpect(status().isOk());
+        jdbc.update("UPDATE tenant_membership SET role = 'MEMBER' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), manager.getId());
+        mvc.perform(get(REPORTS + "/dashboard").session(session)).andExpect(status().isForbidden());
+        jdbc.update("UPDATE tenant_membership SET status = 'SUSPENDED' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), manager.getId());
+        mvc.perform(get("/api/v1/plans").session(session)).andExpect(status().isForbidden());
+        jdbc.update("UPDATE global_identity SET credential_version = credential_version + 1 WHERE id = ?", manager.getId());
+        mvc.perform(get(AUTH + "/gyms").session(session)).andExpect(status().isUnauthorized());
+    }
+
     private GlobalIdentity identity(Tenant gym, TenantMembership.Role role) {
         var identity = new GlobalIdentity(UUID.randomUUID() + "@example.test");
         identity.replacePasswordHash(encoder.encode(PASSWORD));
