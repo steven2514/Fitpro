@@ -1,6 +1,7 @@
 package com.proyecto.fitpro.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.SQLRestriction;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -10,6 +11,7 @@ import java.util.List;
 
 @Entity
 @Table(name = "rutina")
+@SQLRestriction("tenant_id IS NULL")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -19,6 +21,9 @@ public class Rutina {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "idRutina")
     private Integer idRutina;
+
+    @Column(name = "tenant_id", insertable = false, updatable = false)
+    private Long tenantId;
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
