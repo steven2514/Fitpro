@@ -34,10 +34,21 @@ public class GlobalIdentity extends TenantRecord {
     @Column(name = "platform_role", length = 16)
     private PlatformRole platformRole;
 
+    @lombok.Getter(lombok.AccessLevel.NONE)
+    @Column(name = "password_hash", length = 60)
+    private String passwordHash;
+
+    @Column(name = "credential_version", nullable = false)
+    private long credentialVersion;
+
+    @Version
+    @Column(name = "row_version", nullable = false)
+    private long rowVersion;
+
     protected GlobalIdentity() {}
 
     public GlobalIdentity(String email) {
-        this.email = Objects.requireNonNull(email).strip().toLowerCase(Locale.ROOT);
+        this.email = normalizeEmail(email);
         if (this.email.isBlank() || this.email.length() > 254) {
             throw new IllegalArgumentException("Correo de identidad no válido");
         }
@@ -45,6 +56,23 @@ public class GlobalIdentity extends TenantRecord {
     }
 
     public void changeStatus(Status status) {
-        this.status = Objects.requireNonNull(status);
+        Objects.requireNonNull(status);
+        if (this.status != status) {
+            this.status = status;
+            credentialVersion++;
+        }
+    }
+
+    void replacePasswordHash(String hash) {
+        passwordHash = Objects.requireNonNull(hash);
+        credentialVersion++;
+    }
+
+    String passwordHash() {
+        return passwordHash;
+    }
+
+    static String normalizeEmail(String email) {
+        return Objects.requireNonNull(email).strip().toLowerCase(Locale.ROOT);
     }
 }

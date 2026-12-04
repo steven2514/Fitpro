@@ -1,0 +1,59 @@
+package com.proyecto.fitpro.tenant;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+@Configuration
+class GlobalAuthSecurity {
+
+    static final String BASE = "/api/v1/auth";
+
+    @Bean
+    @Order(1)
+    SecurityFilterChain globalApi(HttpSecurity http, GlobalSessions sessions, GlobalCredentials credentials)
+            throws Exception {
+        return http.securityMatcher("/api/v1/**")
+            .securityContext(context -> context.securityContextRepository(sessions.contextRepository()))
+            .csrf(csrf -> csrf.csrfTokenRepository(sessions.csrfRepository()))
+            .formLogin(AbstractHttpConfigurer::disable)
+            .httpBasic(AbstractHttpConfigurer::disable)
+            .logout(AbstractHttpConfigurer::disable)
+            .requestCache(AbstractHttpConfigurer::disable)
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request, response, error) -> response.setStatus(401))
+                .accessDeniedHandler((request, response, error) -> response.setStatus(403)))
+            .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, BASE + "/csrf").permitAll()
+                .requestMatchers(HttpMethod.POST, BASE + "/login", BASE + "/password/forgot",
+                    BASE + "/password/reset", BASE + "/invitations/accept").permitAll()
+                .requestMatchers(HttpMethod.GET, BASE + "/gyms", BASE + "/gym").authenticated()
+                .requestMatchers(HttpMethod.POST, BASE + "/logout", BASE + "/gym", BASE + "/invitations",
+                    BASE + "/legacy-links").authenticated()
+                .anyRequest().denyAll())
+            .addFilterAfter(new OncePerRequestFilter() {
+                @Override
+                protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                                FilterChain chain) throws ServletException, IOException {
+                    GlobalIdentityPrincipal principal = ActiveTenantResolver.currentPrincipal();
+                    if (principal != null && !credentials.isCurrent(principal)) {
+                        sessions.clearAuthentication(request, response);
+                    }
+                    chain.doFilter(request, response);
+                }
+            }, SecurityContextHolderFilter.class)
+            .build();
+    }
+}

@@ -95,7 +95,8 @@ public class RecuperacionService {
     }
 
     public void restablecer(String token, String nuevaPassword) {
-        TokenRecuperacion registro = buscarToken(token)
+        TokenRecuperacion registro = tokenRepository.lockByTokenHash(hash(token))
+            .filter(TokenRecuperacion::isValido)
             .orElseThrow(() -> new NegocioException("El enlace no es válido o ya caducó. Solicita uno nuevo."));
         String hash = passwordEncoder.encode(nuevaPassword);
         switch (registro.getTipoUsuario()) {
