@@ -47,3 +47,7 @@ gimnasio. El flujo histórico conserva IDs, datos y sus reglas anteriores. Su co
 `precio_pagado` se conserva por compatibilidad y contiene el importe histórico del plan, sin
 constancia de pago. Para filas con gimnasio debe quedar nula. Las consultas heredadas quedan
 limitadas al ámbito histórico.
+
+Aplica V7 junto con la versión que filtra planes y suscripciones por ámbito. Una vez que existan
+filas de gimnasio, no arranques una versión anterior sobre esa misma base. Para una reversión,
+restaura una copia verificada del momento previo al cambio, como indica la [guía MySQL](README.md).

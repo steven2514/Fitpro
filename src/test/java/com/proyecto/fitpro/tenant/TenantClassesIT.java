@@ -384,15 +384,16 @@ class TenantClassesIT {
     void niMySQLNiElPanelHistoricoPermitenMezclarPlanesYPerfilesDeDistintoAmbito() throws Exception {
         int northClient = client(northStaff, identity(north, MEMBER));
         int southClient = client(southStaff, identity(south, MEMBER));
+        int northUnsubscribed = client(northStaff, identity(north, MEMBER));
         int northPlan = plan(northStaff, "PlanReservado", true);
         int southPlan = plan(southStaff, "Plan de otro gimnasio", true);
         int legacyClient = legacyClient();
         int legacyPlan = jdbc.queryForObject("SELECT MIN(idPlan) FROM plan_suscripcion WHERE tenant_id IS NULL", Integer.class);
         int scoped = contract(northStaff, northClient, northPlan);
         assertThatThrownBy(() -> insertScopedSubscription(north, legacyClient, northPlan)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertScopedSubscription(north, northClient, legacyPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertScopedSubscription(north, northUnsubscribed, legacyPlan)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> insertScopedSubscription(north, southClient, northPlan)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertScopedSubscription(north, northClient, southPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertScopedSubscription(north, northUnsubscribed, southPlan)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("""
             INSERT INTO suscripcion (idCliente, idPlan, fecha_inicio, fecha_fin, precio_pagado, estado)
             VALUES (?, ?, CURRENT_DATE, DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY), 1000, 'ACTIVA')
