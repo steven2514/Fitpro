@@ -24,6 +24,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.List;
@@ -156,23 +157,25 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void inscribirEnClase(Integer idCliente, Integer idClase) {
-        Cliente cliente = buscar(idCliente);
-        Clase clase = claseRepository.findById(idClase)
+        Clase clase = claseRepository.lockById(idClase)
             .orElseThrow(() -> new NegocioException("La clase no existe"));
+        Cliente cliente = buscar(idCliente);
         if (cliente.getClases() == null) {
             cliente.setClases(new HashSet<>());
         }
         if (cliente.getClases().stream().anyMatch(c -> c.getIdClase().equals(idClase))) {
             throw new NegocioException("Ya está inscrito en la clase \"" + clase.getNombre() + "\"");
         }
-        if (clase.isLlena()) {
+        if (clase.getCapacidad() != null && claseRepository.countInscritos(idClase) >= clase.getCapacidad()) {
             throw new NegocioException("La clase \"" + clase.getNombre() + "\" no tiene cupos disponibles");
         }
         cliente.getClases().add(clase);
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void inscribirsePorCuenta(Integer idCliente, Integer idClase) {
         boolean planConClases = suscripcionRepository
             .findByCliente_IdClienteAndEstado(idCliente, Suscripcion.Estado.ACTIVA).stream()
@@ -184,7 +187,9 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancelarInscripcion(Integer idCliente, Integer idClase) {
+        claseRepository.lockById(idClase).orElseThrow(() -> new NegocioException("La clase no existe"));
         Cliente cliente = buscar(idCliente);
         boolean quitada = cliente.getClases() != null
             && cliente.getClases().removeIf(c -> c.getIdClase().equals(idClase));

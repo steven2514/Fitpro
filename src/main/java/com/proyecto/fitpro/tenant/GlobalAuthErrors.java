@@ -17,7 +17,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {GlobalAuthController.class, OperationalProfilesController.class})
+@RestControllerAdvice(assignableTypes = {
+    GlobalAuthController.class, OperationalProfilesController.class, TenantClassesController.class
+})
 class GlobalAuthErrors {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalAuthErrors.class);

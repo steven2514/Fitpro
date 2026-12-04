@@ -433,9 +433,6 @@ public class AdminController {
             validarPositivo(capacidad, "La capacidad");
             Clase c = claseService.obtenerPorId(id)
                 .orElseThrow(() -> new NegocioException("La clase no existe"));
-            if (capacidad < c.getInscritos()) {
-                throw new NegocioException("La capacidad no puede ser menor que los " + c.getInscritos() + " inscritos actuales");
-            }
             c.setNombre(nombre);
             c.setDescripcion(descripcion);
             c.setCapacidad(capacidad);
