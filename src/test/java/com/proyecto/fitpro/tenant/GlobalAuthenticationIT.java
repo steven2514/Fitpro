@@ -144,12 +144,14 @@ class GlobalAuthenticationIT {
         memberships.saveAndFlush(access);
         mvc.perform(get(API + "/gym").session(session)).andExpect(status().isForbidden());
 
+        var untouchedSession = login(identity);
         identity.changeStatus(GlobalIdentity.Status.DISABLED);
-        identities.saveAndFlush(identity);
+        identity = identities.saveAndFlush(identity);
         mvc.perform(get(API + "/gyms").session(session)).andExpect(status().isUnauthorized());
         identity.changeStatus(GlobalIdentity.Status.ACTIVE);
         identities.saveAndFlush(identity);
         mvc.perform(get(API + "/gyms").session(session)).andExpect(status().isUnauthorized());
+        mvc.perform(get(API + "/gyms").session(untouchedSession)).andExpect(status().isUnauthorized());
     }
 
     @Test
