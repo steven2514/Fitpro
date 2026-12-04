@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -158,7 +159,9 @@ class TenantIdentityIT {
         assertThatThrownBy(() -> jdbc.update("""
             INSERT INTO tenant_membership (identity_id, tenant_id, role, status, created_at, updated_at)
             VALUES (?, ?, 'SUPER_ADMIN', 'ACTIVE', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
-            """, identity.getId(), sur.getId())).isInstanceOf(DataIntegrityViolationException.class);
+            """, identity.getId(), sur.getId()))
+            .isInstanceOf(DataAccessException.class)
+            .hasMessageContaining("ck_membership_role");
         assertThatThrownBy(() -> jdbc.update("""
             INSERT INTO tenant_membership (identity_id, tenant_id, role, status, created_at, updated_at)
             VALUES (?, ?, 'MEMBER', 'ACTIVE', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))
