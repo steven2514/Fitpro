@@ -1,5 +1,5 @@
--- Esquema de FitPro, alineado con las entidades JPA.
--- No hace falta ejecutarlo si la app arranca con ddl-auto=update: Hibernate crea las tablas.
+-- Esquema histórico de FitPro para ensayar la incorporación a Flyway.
+-- Para bases nuevas, usar las migraciones en src/main/resources/db/migration.
 
 CREATE DATABASE IF NOT EXISTS fitpro_db;
 USE fitpro_db;

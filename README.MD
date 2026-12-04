@@ -4,7 +4,7 @@ Muchas personas quieren comenzar a ejercitarse, pero no cuentan con orientación
 
 Sistema de gestión para gimnasios, con un panel para administradores y otro para clientes.
 
-**Tecnologías:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Thymeleaf · MySQL 8
+**Tecnologías:** Java 21 · Spring Boot 3.5 · Spring Security · Spring Data JPA · Thymeleaf · MySQL 8.4
 
 ## Funciones
 
@@ -50,8 +50,8 @@ Sistema de gestión para gimnasios, con un panel para administradores y otro par
    ```sql
    CREATE DATABASE fitpro_db;
    ```
-   Las tablas se crean solas al arrancar (`ddl-auto=update`), y también los 3 planes de suscripción
-   por defecto. Si prefieres crearlas a mano, usa [`database/fitpro_db.sql`](database/fitpro_db.sql).
+   Flyway aplica las migraciones y Hibernate valida el esquema. La aplicación inicializa los planes por defecto.
+   Consulta la [guía de MySQL](database/README.md) antes de usar una base heredada.
 
 2. Copia `.env.example` como `.env` y rellena la contraseña de MySQL. Si la base está vacía,
    define también `ADMIN_EMAIL` y `ADMIN_PASSWORD` para crear el primer administrador.
@@ -70,8 +70,8 @@ Sistema de gestión para gimnasios, con un panel para administradores y otro par
 
 ### En un servidor
 
-Usa el perfil `prod`: no modifica las tablas (`ddl-auto=validate`, así que deben existir ya) y la
-cookie de sesión sólo viaja por HTTPS.
+Usa el perfil `prod`. Hibernate valida el esquema y Flyway gestiona las migraciones.
+La cookie de sesión viaja por HTTPS de forma predeterminada.
 
 ```bash
 ./mvnw clean package
@@ -116,6 +116,8 @@ Google accede a la cuenta que ya tenga ese email; si no tiene ninguna, se le cre
 Las pruebas usan una base H2 en memoria, así que no necesitan MySQL. Cubren la seguridad
 (CSRF, roles, sobrescritura de cuentas, bloqueo del login) y los flujos principales: suscripciones, clases, ejercicios,
 progreso y paginación.
+
+Con Docker, ejecuta también las pruebas de MySQL 8.4 con `./mvnw -Pmysql-it verify`.
 
 ## Estructura
 
