@@ -19,7 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -27,6 +27,7 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.Mockito.doNothing;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -66,6 +67,8 @@ class TenantClassesIT {
 
     private static final String AUTH = "/api/v1/auth";
     private static final String CLASSES = "/api/v1/classes";
+    private static final String PLANS = "/api/v1/plans";
+    private static final String SUBSCRIPTIONS = "/api/v1/subscriptions";
     private static final String PASSWORD = "clave-ficticia-clases";
 
     @DynamicPropertySource
@@ -85,7 +88,7 @@ class TenantClassesIT {
     @Autowired private ClienteService legacyService;
     @Autowired private PasswordEncoder encoder;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoSpyBean private TenantEnrollmentEligibility eligibility;
+
 
     private Tenant north;
     private Tenant south;
@@ -165,8 +168,10 @@ class TenantClassesIT {
         int firstId = client(northStaff, first);
         int secondId = client(northStaff, second);
         int id = createClass(northStaff, schedule("Último cupo", 1, null));
-        doNothing().when(eligibility).requireVerified(north.getId(), firstId);
-        doNothing().when(eligibility).requireVerified(north.getId(), secondId);
+        int planId = created(write(post("/api/v1/plans"), northStaff,
+            Map.of("nombre", "Clases de prueba", "precioContrato", 1000, "duracionDias", 30, "incluyeClases", true)));
+        created(write(post("/api/v1/subscriptions"), northStaff, Map.of("clienteId", firstId, "planId", planId)));
+        created(write(post("/api/v1/subscriptions"), northStaff, Map.of("clienteId", secondId, "planId", planId)));
 
         String route = CLASSES + "/" + id + "/enrollment";
         MockHttpSession firstSession = login(first, north);
@@ -240,6 +245,194 @@ class TenantClassesIT {
         assertThat(race(() -> enrollLegacy(id, first), () -> enrollLegacy(id, second)))
             .containsExactlyInAnyOrder(201, 409);
         assertThat(enrolled(id)).isOne();
+    }
+
+    @Test
+    void planesYContratosSeAislanPorGimnasioYLosSociosSoloVenLosPropios() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int northClient = client(northStaff, member);
+        int otherClient = client(northStaff, identity(north, MEMBER));
+        int southClient = client(southStaff, identity(south, MEMBER));
+        int northPlan = plan(northStaff, "Plan Norte", true);
+        int southPlan = plan(southStaff, "Plan Sur", true);
+        int northSubscription = contract(northStaff, northClient, northPlan);
+        int otherSubscription = contract(northStaff, otherClient, northPlan);
+        int southSubscription = contract(southStaff, southClient, southPlan);
+
+        mvc.perform(get(PLANS).session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(northPlan));
+        mvc.perform(get(PLANS + "/" + southPlan).session(northStaff)).andExpect(status().isNotFound());
+        write(put(PLANS + "/" + southPlan), northStaff, price("Ajeno", 1500, true)).andExpect(status().isNotFound());
+        write(post(PLANS + "/" + southPlan + "/deactivate"), northStaff, Map.of()).andExpect(status().isNotFound());
+        write(post(SUBSCRIPTIONS), northStaff, contractData(northClient, southPlan)).andExpect(status().isNotFound());
+        write(post(SUBSCRIPTIONS), northStaff, contractData(southClient, northPlan)).andExpect(status().isNotFound());
+        write(post(SUBSCRIPTIONS + "/" + southSubscription + "/cancel"), northStaff, Map.of())
+            .andExpect(status().isNotFound());
+
+        var memberSession = login(member, north);
+        mvc.perform(get(PLANS).session(memberSession)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get(SUBSCRIPTIONS).session(memberSession).param("clienteId", Integer.toString(otherClient)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(northSubscription));
+        mvc.perform(get(SUBSCRIPTIONS + "/" + otherSubscription).session(memberSession)).andExpect(status().isNotFound());
+        write(post(SUBSCRIPTIONS), memberSession, contractData(northClient, northPlan)).andExpect(status().isForbidden());
+        write(post(PLANS), memberSession, price("No autorizado", 2500, true)).andExpect(status().isForbidden());
+        mvc.perform(get(SUBSCRIPTIONS + "/" + southSubscription).session(southStaff)).andExpect(status().isOk());
+    }
+
+    @Test
+    void renuevaVenceYConservaLosBeneficiosContratadosSinRegistrarPagos() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int client = client(northStaff, member);
+        int plan = plan(northStaff, "Plan de clases", true);
+        int subscription = contract(northStaff, client, plan);
+        String route = SUBSCRIPTIONS + "/" + subscription;
+        var initial = mvc.perform(get(route).session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.importeContratado").value(1000))
+            .andExpect(jsonPath("$.precioPagado").doesNotExist()).andReturn();
+        LocalDate priorEnd = LocalDate.parse(json.readTree(initial.getResponse().getContentAsString()).path("fechaFin").asText());
+
+        write(put(PLANS + "/" + plan), northStaff, price("Plan revisado", 1500, false)).andExpect(status().isOk());
+        write(post(route + "/renew"), northStaff, Map.of("fechaFinEsperada", priorEnd.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fechaFin").value(priorEnd.plusDays(30).toString()))
+            .andExpect(jsonPath("$.importeContratado").value(2500)).andExpect(jsonPath("$.incluyeClases").value(true));
+        write(post(route + "/renew"), northStaff, Map.of("fechaFinEsperada", priorEnd.toString())).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT precio_pagado FROM suscripcion WHERE idSuscripcion = ?", Integer.class, subscription))
+            .isNull();
+
+        write(post(PLANS + "/" + plan + "/deactivate"), northStaff, Map.of())
+            .andExpect(status().isOk()).andExpect(jsonPath("$.activo").value(false));
+        var memberSession = login(member, north);
+        mvc.perform(get(PLANS).session(memberSession)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        int firstClass = createClass(northStaff, schedule("Beneficio vigente", 2, null));
+        write(post(CLASSES + "/" + firstClass + "/enrollment"), memberSession, Map.of()).andExpect(status().isCreated());
+
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        jdbc.update("UPDATE suscripcion SET fecha_inicio = ?, fecha_fin = ? WHERE idSuscripcion = ?",
+            today.minusDays(30), today, subscription);
+        mvc.perform(get(route).session(memberSession)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.estado").value("VENCIDA"));
+        int secondClass = createClass(northStaff, schedule("Fin exclusivo", 2, null));
+        write(post(CLASSES + "/" + secondClass + "/enrollment"), memberSession, Map.of()).andExpect(status().isConflict());
+        int replacement = plan(northStaff, "Plan disponible", true);
+        contract(northStaff, client, replacement);
+        assertThat(jdbc.queryForObject("SELECT estado FROM suscripcion WHERE idSuscripcion = ?", String.class, subscription))
+            .isEqualTo("VENCIDA");
+        write(post(CLASSES + "/" + secondClass + "/enrollment"), memberSession, Map.of()).andExpect(status().isCreated());
+    }
+
+    @Test
+    void laRenovacionVencidaCreaOtroPeriodoYMySQLBloqueaDosContratosActivos() throws Exception {
+        int client = client(northStaff, identity(north, MEMBER));
+        int plan = plan(northStaff, "Contrato concurrente", true);
+        var body = contractData(client, plan);
+        assertThat(race(
+            () -> write(post(SUBSCRIPTIONS), northStaff, body).andReturn().getResponse().getStatus(),
+            () -> write(post(SUBSCRIPTIONS), northStaff, body).andReturn().getResponse().getStatus()))
+            .containsExactlyInAnyOrder(201, 409);
+        int first = jdbc.queryForObject("SELECT idSuscripcion FROM suscripcion WHERE tenant_id = ? AND cliente_activo = ?",
+            Integer.class, north.getId(), client);
+        assertThatThrownBy(() -> insertScopedSubscription(north, client, plan)).isInstanceOf(DataIntegrityViolationException.class);
+
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        jdbc.update("UPDATE suscripcion SET fecha_inicio = ?, fecha_fin = ? WHERE idSuscripcion = ?", today.minusDays(30), today, first);
+        var response = write(post(SUBSCRIPTIONS + "/" + first + "/renew"), northStaff, Map.of("fechaFinEsperada", today.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fechaInicio").value(today.toString()))
+            .andExpect(jsonPath("$.importeContratado").value(1000)).andReturn();
+        int newId = json.readTree(response.getResponse().getContentAsString()).path("id").asInt();
+        assertThat(newId).isNotEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM suscripcion WHERE tenant_id = ? AND cliente_activo = ?",
+            Integer.class, north.getId(), client)).isOne();
+        write(post(SUBSCRIPTIONS + "/" + first + "/renew"), northStaff, Map.of("fechaFinEsperada", today.toString()))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void inscripcionesCancelacionesYCambiosDePlanSeSerializanConElegibilidadReal() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int client = client(northStaff, member);
+        int includes = plan(northStaff, "Incluye clases", true);
+        int noClasses = plan(northStaff, "Sin clases", false);
+        int initial = contract(northStaff, client, includes);
+        var memberSession = login(member, north);
+        int firstClass = createClass(northStaff, schedule("Carrera con cancelación", 2, null));
+        String firstRoute = CLASSES + "/" + firstClass + "/enrollment";
+
+        List<Integer> cancelRace = race(() -> result(post(firstRoute), memberSession),
+            () -> result(post(SUBSCRIPTIONS + "/" + initial + "/cancel"), northStaff));
+        assertThat(cancelRace.get(0)).isIn(201, 409);
+        assertThat(cancelRace.get(1)).isEqualTo(204);
+        assertThat(enrolled(firstClass)).isEqualTo(cancelRace.get(0) == 201 ? 1 : 0);
+        int secondClass = createClass(northStaff, schedule("Carrera con cambio", 2, null));
+        String secondRoute = CLASSES + "/" + secondClass + "/enrollment";
+        write(post(secondRoute), memberSession, Map.of()).andExpect(status().isConflict());
+
+        int active = contract(northStaff, client, includes);
+        write(post(firstRoute), memberSession, Map.of()).andExpect(cancelRace.get(0) == 201
+            ? status().isConflict() : status().isCreated());
+        List<Integer> changeRace = race(() -> result(post(secondRoute), memberSession),
+            () -> write(post(SUBSCRIPTIONS + "/" + active + "/change"), northStaff, Map.of("planId", noClasses))
+                .andReturn().getResponse().getStatus());
+        assertThat(changeRace.get(0)).isIn(201, 409);
+        assertThat(changeRace.get(1)).isEqualTo(201);
+        assertThat(enrolled(secondClass)).isEqualTo(changeRace.get(0) == 201 ? 1 : 0);
+        write(delete(firstRoute), memberSession, Map.of()).andExpect(status().isNoContent());
+        write(post(firstRoute), memberSession, Map.of()).andExpect(status().isConflict());
+    }
+
+    @Test
+    void niMySQLNiElPanelHistoricoPermitenMezclarPlanesYPerfilesDeDistintoAmbito() throws Exception {
+        int northClient = client(northStaff, identity(north, MEMBER));
+        int southClient = client(southStaff, identity(south, MEMBER));
+        int northPlan = plan(northStaff, "PlanReservado", true);
+        int southPlan = plan(southStaff, "Plan de otro gimnasio", true);
+        int legacyClient = legacyClient();
+        int legacyPlan = jdbc.queryForObject("SELECT MIN(idPlan) FROM plan_suscripcion WHERE tenant_id IS NULL", Integer.class);
+        int scoped = contract(northStaff, northClient, northPlan);
+        assertThatThrownBy(() -> insertScopedSubscription(north, legacyClient, northPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertScopedSubscription(north, northClient, legacyPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertScopedSubscription(north, southClient, northPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertScopedSubscription(north, northClient, southPlan)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("""
+            INSERT INTO suscripcion (idCliente, idPlan, fecha_inicio, fecha_fin, precio_pagado, estado)
+            VALUES (?, ?, CURRENT_DATE, DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY), 1000, 'ACTIVA')
+            """, legacyClient, northPlan)).isInstanceOf(DataIntegrityViolationException.class);
+
+        String adminEmail = "admin-planes-" + UUID.randomUUID() + "@example.test";
+        jdbc.update("INSERT INTO administrador (nombre, email, password) VALUES ('Admin legado',?,?)",
+            adminEmail, encoder.encode(PASSWORD));
+        var legacy = new MockHttpSession();
+        mvc.perform(post("/login").with(csrf()).session(legacy).param("username", adminEmail).param("password", PASSWORD))
+            .andExpect(redirectedUrl("/admin/panel"));
+        mvc.perform(get("/admin/suscripciones").session(legacy))
+            .andExpect(status().isOk()).andExpect(content().string(not(containsString("PlanReservado"))));
+        mvc.perform(post("/admin/suscripcion/cancelar/" + scoped).with(csrf()).session(legacy))
+            .andExpect(status().is3xxRedirection());
+        assertThat(jdbc.queryForObject("SELECT estado FROM suscripcion WHERE idSuscripcion = ?", String.class, scoped))
+            .isEqualTo("ACTIVA");
+    }
+
+    private int plan(MockHttpSession staff, String name, boolean classes) throws Exception {
+        return created(write(post(PLANS), staff, price(name, 1000, classes)));
+    }
+
+    private int contract(MockHttpSession staff, int client, int plan) throws Exception {
+        return created(write(post(SUBSCRIPTIONS), staff, contractData(client, plan)));
+    }
+
+    private static Map<String, Integer> contractData(int client, int plan) {
+        return Map.of("clienteId", client, "planId", plan);
+    }
+
+    private static Map<String, Object> price(String name, int amount, boolean classes) {
+        return Map.of("nombre", name, "precioContrato", amount, "duracionDias", 30, "incluyeClases", classes);
+    }
+
+    private void insertScopedSubscription(Tenant gym, int client, int plan) {
+        jdbc.update("""
+            INSERT INTO suscripcion (tenant_id,idCliente,idPlan,fecha_inicio,fecha_fin,estado,importe_contratado,incluye_clases_contratado)
+            VALUES (?,?,?,CURRENT_DATE,DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY),'ACTIVA',1000,TRUE)
+            """, gym.getId(), client, plan);
     }
 
     private int result(MockHttpServletRequestBuilder request, MockHttpSession session) throws Exception {

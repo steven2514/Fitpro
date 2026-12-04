@@ -4,12 +4,22 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+
 @Component
 class TenantEnrollmentEligibility {
 
-    void requireVerified(long tenantId, int clientId) {
-        // Las suscripciones históricas no acreditan el derecho a clases en un gimnasio.
-        throw new ResponseStatusException(HttpStatus.CONFLICT,
-            "No se puede verificar una suscripción con acceso a clases en este gimnasio");
+    private final PlanSubscriptionStore subscriptions;
+
+    TenantEnrollmentEligibility(PlanSubscriptionStore subscriptions) {
+        this.subscriptions = subscriptions;
+    }
+
+    // El llamador mantiene bloqueada en modo compartido la fila del cliente durante el alta.
+    void requireVerified(long tenantId, int clientId, LocalDate today) {
+        if (!subscriptions.qualifiesForClasses(tenantId, clientId, today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Se necesita una suscripción vigente con acceso a clases en este gimnasio");
+        }
     }
 }
