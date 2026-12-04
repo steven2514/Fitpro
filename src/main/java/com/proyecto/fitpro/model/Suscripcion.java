@@ -1,6 +1,7 @@
 package com.proyecto.fitpro.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import lombok.AllArgsConstructor;
@@ -14,6 +15,7 @@ import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "suscripcion")
+@SQLRestriction("tenant_id IS NULL")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -25,6 +27,9 @@ public class Suscripcion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "idSuscripcion")
     private Integer idSuscripcion;
+
+    @Column(name = "tenant_id", insertable = false, updatable = false)
+    private Long tenantId;
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude

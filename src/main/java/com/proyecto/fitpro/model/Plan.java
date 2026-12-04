@@ -1,6 +1,7 @@
 package com.proyecto.fitpro.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.SQLRestriction;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -15,6 +16,7 @@ import java.util.Locale;
  */
 @Entity
 @Table(name = "plan_suscripcion")
+@SQLRestriction("tenant_id IS NULL")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,6 +28,9 @@ public class Plan {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "idPlan")
     private Integer idPlan;
+
+    @Column(name = "tenant_id", insertable = false, updatable = false)
+    private Long tenantId;
 
     @Column(name = "nombre", length = 50, nullable = false)
     private String nombre;

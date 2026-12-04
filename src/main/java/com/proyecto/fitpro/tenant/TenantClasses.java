@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 
 import static com.proyecto.fitpro.tenant.ClassDtos.*;
 import static com.proyecto.fitpro.tenant.OperationalProfileDtos.ResultPage;
@@ -85,14 +86,14 @@ class TenantClasses {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void enrollClient(String slug, int id, int client) {
-        long tenant = manager(resolver.resolveForWrite(slug)).id();
-        enroll(tenant, id, client);
+        var gym = manager(resolver.resolveForWrite(slug));
+        enroll(gym, id, client);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void enrollSelf(String slug, int id) {
-        long tenant = member(resolver.resolveForWrite(slug)).id();
-        enroll(tenant, id, ownClient(tenant));
+        var gym = member(resolver.resolveForWrite(slug));
+        enroll(gym, id, ownClient(gym.id()));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -109,10 +110,11 @@ class TenantClasses {
         store.cancel(tenant, id, ownClient(tenant));
     }
 
-    private void enroll(long tenant, int id, int client) {
+    private void enroll(ActiveTenantResolver.ActiveTenant gym, int id, int client) {
+        long tenant = gym.id();
         int capacity = store.lockCapacity(tenant, id);
         store.requireEligibleClientProfile(tenant, client);
-        eligibility.requireVerified(tenant, client);
+        eligibility.requireVerified(tenant, client, LocalDate.now(gym.timeZone()));
         if (store.isEnrolled(tenant, id, client)) {
             throw conflict("Ya existe una inscripción");
         }

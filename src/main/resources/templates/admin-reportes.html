@@ -20,11 +20,11 @@
 
             <div class="grid grid-4 mb-20">
                 <div class="stats-card stat-green">
-                    <p>Ventas este mes</p>
+                    <p>Importe contratado este mes</p>
                     <h3 class="stat-text" th:text="${ingresosDelMes}">$0</h3>
                 </div>
                 <div class="stats-card stat-dark">
-                    <p>Ingreso recurrente mensual</p>
+                    <p>Importe de planes vigentes</p>
                     <h3 class="stat-text" th:text="${ingresosRecurrentes}">$0</h3>
                 </div>
                 <div class="stats-card stat-accent">
@@ -41,10 +41,10 @@
                 <!-- Barras verticales: una columna por mes -->
                 <section class="card">
                     <div class="card-header">
-                        <h2 class="card-title">Ventas de planes por mes</h2>
+                        <h2 class="card-title">Importes contratados por mes</h2>
                     </div>
                     <div class="card-body">
-                        <div class="columns" role="img" aria-label="Ventas de planes de los últimos 6 meses">
+                        <div class="columns" role="img" aria-label="Importes contratados de los últimos 6 meses">
                             <div class="column" th:each="b : ${ingresosPorMes}">
                                 <span class="column-value" th:text="${b.valor == 0} ? '-' : ${b.texto}">$0</span>
                                 <div class="column-track"><span class="column-fill h-0" th:class="'column-fill h-' + ${b.porcentaje / 5 * 5}"></span></div>

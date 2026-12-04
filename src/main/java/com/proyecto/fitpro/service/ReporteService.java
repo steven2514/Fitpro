@@ -39,7 +39,7 @@ public class ReporteService {
         this.claseRepository = claseRepository;
     }
 
-    /** Ventas de planes por mes de contratación (incluye las que luego se cancelaron: el pago ya se hizo). */
+    /** Importes de planes por mes de contratación, incluso si el contrato se canceló después. */
     public List<Barra> ingresosPorMes(int meses) {
         Map<YearMonth, Long> porMes = suscripcionRepository.findAll().stream()
             .collect(Collectors.groupingBy(s -> YearMonth.from(s.getFechaInicio()),

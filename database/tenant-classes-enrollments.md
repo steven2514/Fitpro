@@ -26,17 +26,15 @@ ajenos al ámbito se presentan como no encontrados. Las mutaciones requieren CSR
 
 ## Elegibilidad y cupos
 
-La regla exige una suscripción activa que incluya clases y pertenezca al mismo gimnasio. Hasta
-aislar planes y suscripciones, las altas por la API devuelven `409` porque no pueden
-acreditar la elegibilidad. La postura se aplica también a altas solicitadas por administradores.
-Los listados y cancelaciones siguen disponibles para relaciones existentes. El flujo histórico
-mantiene la comprobación de planes para la autoinscripción y sus permisos operativos previos.
+La regla exige una [suscripción vigente](tenant-plans-subscriptions.md) con el beneficio de clases
+contratado en el mismo gimnasio. Si no existe, la API devuelve `409`, incluso en altas solicitadas
+por administradores. Los listados y cancelaciones siguen disponibles. El flujo histórico mantiene
+la comprobación de planes para la autoinscripción y sus permisos operativos previos.
 
 Las altas, reducciones de capacidad y cancelaciones se serializan sobre la fila de la clase.
 La transacción verifica duplicados y cupos antes de insertar. La clave primaria de inscripciones
-impide duplicados en MySQL. Una prueba de concurrencia sustituye solo el verificador de
-suscripciones para ejercitar la escritura cuando haya elegibilidad. Ningún ajuste disponible por
-HTTP habilita esa sustitución.
+impide duplicados en MySQL. La prueba del último cupo utiliza suscripciones elegibles reales de
+la base MySQL desechable.
 
 ## Migración
 
