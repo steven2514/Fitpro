@@ -53,7 +53,7 @@ class MySqlMigrationsIT {
             assertThat(jdbc.queryForList("""
                 SELECT version FROM flyway_schema_history
                 WHERE success = TRUE AND type = 'SQL' ORDER BY installed_rank
-                """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+                """, String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
             assertThat(columnasClaveInscripciones(jdbc))
                 .containsExactly("cliente_idcliente", "clase_idclase");
 
@@ -111,7 +111,7 @@ class MySqlMigrationsIT {
         try (var app = iniciarAplicacion()) {
             assertThat(jdbc.queryForList("""
                 SELECT type FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank
-                """, String.class)).containsExactly("BASELINE", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL");
+                """, String.class)).containsExactly("BASELINE", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM global_identity", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant_membership", Integer.class)).isZero();

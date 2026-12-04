@@ -49,6 +49,7 @@ class GlobalAuthSecurity {
                     .authenticated()
                 .requestMatchers("/api/v1/workouts", "/api/v1/workouts/**").authenticated()
                 .requestMatchers("/api/v1/nutrition", "/api/v1/nutrition/**", "/api/v1/progress/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/reports/**").authenticated()
                 .anyRequest().denyAll())
             .addFilterAfter(new OncePerRequestFilter() {
                 @Override
