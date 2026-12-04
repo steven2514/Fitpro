@@ -105,9 +105,10 @@ class OperationalProfiles {
     }
 
     private static String search(String query, int page, int size) {
-        if (query.length() > 100 || page < 0 || size < 1 || size > 100) {
+        String text = query == null ? "" : query.strip();
+        if (text.length() > 100 || page < 0 || size < 1 || size > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda o paginación no válida");
         }
-        return query.strip();
+        return text;
     }
 }

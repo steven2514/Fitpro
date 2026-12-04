@@ -32,10 +32,12 @@ class OperationalProfileStore {
         SELECT p.idEntrenador, i.id, i.email, p.nombre, p.especialidad, p.horario, p.telefono
         """;
     private static final String CLIENT_SEARCH = """
-        AND LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', p.nombre, p.apellido, p.documento, i.email))) > 0
+        AND (LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', p.nombre, p.apellido, p.documento))) > 0
+             OR LOCATE(LOWER(:q), LOWER(i.email)) > 0)
         """;
     private static final String TRAINER_SEARCH = """
-        AND LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', p.nombre, p.especialidad, i.email))) > 0
+        AND (LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', p.nombre, p.especialidad))) > 0
+             OR LOCATE(LOWER(:q), LOWER(i.email)) > 0)
         """;
     private static final String VIEWER = " AND (:viewer IS NULL OR p.global_identity_id = :viewer)";
 
