@@ -76,8 +76,8 @@ class TenantPlansSubscriptions {
         int client = input.clienteId();
         store.lockClient(tenant, client, true);
         LocalDate today = today(gym);
-        requireVacantSlot(tenant, client, today);
         PlanView plan = store.lockAvailablePlan(tenant, input.planId());
+        requireVacantSlot(tenant, client, today);
         return create(tenant, client, plan, today);
     }
 
