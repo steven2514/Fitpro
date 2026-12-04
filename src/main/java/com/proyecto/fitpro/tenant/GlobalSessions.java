@@ -2,6 +2,8 @@ package com.proyecto.fitpro.tenant;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
@@ -62,7 +64,12 @@ class GlobalSessions {
 
     String selectedGym(HttpServletRequest request) {
         var session = request.getSession(false);
-        return session == null ? null : (String) session.getAttribute(ACTIVE_GYM);
+        String selected = session == null ? null : (String) session.getAttribute(ACTIVE_GYM);
+        String expected = request.getHeader("X-Fortiva-Tenant");
+        if (expected != null && !expected.equals(selected)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El gimnasio activo ha cambiado");
+        }
+        return selected;
     }
 
     void clearGym(HttpServletRequest request) {
