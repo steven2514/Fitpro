@@ -44,6 +44,7 @@ class GlobalAuthSecurity {
                     BASE + "/legacy-links").authenticated()
                 .requestMatchers("/api/v1/clients", "/api/v1/clients/*", "/api/v1/trainers", "/api/v1/trainers/*")
                     .authenticated()
+                .requestMatchers("/api/v1/classes", "/api/v1/classes/**").authenticated()
                 .anyRequest().denyAll())
             .addFilterAfter(new OncePerRequestFilter() {
                 @Override

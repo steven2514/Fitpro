@@ -5,6 +5,7 @@ import com.proyecto.fitpro.model.Clase;
 import com.proyecto.fitpro.repository.ClaseRepository;
 import com.proyecto.fitpro.service.ClaseService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
@@ -37,13 +38,20 @@ public class ClaseServiceImpl implements ClaseService {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Clase actualizar(Clase clase) {
+        Integer id = clase.getIdClase();
+        claseRepository.lockById(id).orElseThrow(() -> new NegocioException("La clase no existe"));
+        long inscritos = claseRepository.countInscritos(id);
+        if (clase.getCapacidad() != null && clase.getCapacidad() < inscritos) {
+            throw new NegocioException("La capacidad no puede ser menor que los " + inscritos + " inscritos actuales");
+        }
         return claseRepository.save(clase);
     }
 
     @Override
     public void eliminar(Integer id) {
-        Clase clase = claseRepository.findById(id)
+        Clase clase = claseRepository.lockById(id)
             .orElseThrow(() -> new NegocioException("La clase no existe"));
         // La inscripción la guarda el lado Cliente: hay que quitarla ahí antes de borrar la clase
         if (clase.getClientes() != null) {
