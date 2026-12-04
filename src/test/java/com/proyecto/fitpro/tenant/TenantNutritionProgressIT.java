@@ -164,6 +164,12 @@ class TenantNutritionProgressIT {
         mvc.perform(get(PROGRESS + "/access").session(memberSession)).andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].id").value(grant));
 
+        jdbc.update("UPDATE tenant_membership SET status = 'SUSPENDED' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), member.getId());
+        mvc.perform(get(shared).session(northStaff)).andExpect(status().isNotFound());
+        jdbc.update("UPDATE tenant_membership SET status = 'ACTIVE' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), member.getId());
+
         jdbc.update("UPDATE tenant_progress_access SET expires_at = UTC_TIMESTAMP(6) WHERE id = ?", grant);
         mvc.perform(get(shared).session(northStaff)).andExpect(status().isNotFound());
         assertThat(grant(memberSession, owner.getEmail(), "OPERATIONAL_SUPPORT")).isEqualTo(grant);

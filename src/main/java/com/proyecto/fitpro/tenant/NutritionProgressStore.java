@@ -148,9 +148,13 @@ class NutritionProgressStore {
 
     boolean hasGrant(long tenant, int client, long identity, Purpose purpose) {
         return !jdbc.queryForList("""
-            SELECT id FROM tenant_progress_access
-            WHERE tenant_id = :tenant AND client_id = :client AND recipient_identity_id = :recipient
-              AND purpose = :purpose AND revoked_at IS NULL AND expires_at > UTC_TIMESTAMP(6)
+            SELECT a.id FROM tenant_progress_access a
+            JOIN cliente c ON c.tenant_id = a.tenant_id AND c.idCliente = a.client_id
+            JOIN tenant_membership m ON m.tenant_id = c.tenant_id AND m.identity_id = c.global_identity_id
+            JOIN global_identity i ON i.id = m.identity_id
+            WHERE a.tenant_id = :tenant AND a.client_id = :client AND a.recipient_identity_id = :recipient
+              AND a.purpose = :purpose AND a.revoked_at IS NULL AND a.expires_at > UTC_TIMESTAMP(6)
+              AND m.status = 'ACTIVE' AND m.role = 'MEMBER' AND i.status = 'ACTIVE'
             FOR SHARE
             """, forClient(tenant, client).addValue("recipient", identity).addValue("purpose", purpose.name()),
             Long.class).isEmpty();

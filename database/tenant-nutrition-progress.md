@@ -26,7 +26,8 @@ carecen de acceso a estas recomendaciones por su rol.
   Se comprueba esa relación al conceder y en cada lectura.
 - `OPERATIONAL_SUPPORT` se concede a un propietario o administrador concreto del gimnasio.
   Tener ese rol por sí solo no da acceso. El permiso vence o puede revocarse antes. Un cambio
-  de rol que deje de corresponder al propósito retira el acceso.
+  de rol que deje de corresponder al propósito retira el acceso. También se revalida
+  que la identidad y la membresía del socio sigan activas.
 - MySQL impone una sola medición por socio, gimnasio y fecha. Una escritura simultánea corrige
   peso y estatura juntos, con el último valor confirmado. El historial devuelve el IMC y el
   cambio de peso frente a la medición cronológicamente anterior. El IMC se calcula como kg/m².
