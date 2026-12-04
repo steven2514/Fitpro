@@ -117,9 +117,9 @@ class MySqlMigrationsIT {
             TokenRecuperacion token = app.getBean(TokenRecuperacionRepository.class).findById(51).orElseThrow();
             assertThat(token.getTipoUsuario()).isEqualTo(TokenRecuperacion.TipoUsuario.CLIENTE);
             assertThat(token.getExpira().getNano()).isEqualTo(123_456_000);
-            assertThatThrownBy(() -> jdbc.update("INSERT INTO cliente_has_clase VALUES (11, 21)"))
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO cliente_has_clase (Cliente_idCliente, Clase_idClase) VALUES (11, 21)"))
                 .isInstanceOf(DuplicateKeyException.class);
-            assertThatThrownBy(() -> jdbc.update("INSERT INTO cliente_has_clase VALUES (999, 21)"))
+            assertThatThrownBy(() -> jdbc.update("INSERT INTO cliente_has_clase (Cliente_idCliente, Clase_idClase) VALUES (999, 21)"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         }
 
@@ -133,7 +133,7 @@ class MySqlMigrationsIT {
         cargarEsquemaHeredado();
         JdbcTemplate jdbc = jdbc();
         insertarInscripcionHeredada(jdbc);
-        jdbc.update("INSERT INTO cliente_has_clase VALUES (11, 21)");
+        jdbc.update("INSERT INTO cliente_has_clase (Cliente_idCliente, Clase_idClase) VALUES (11, 21)");
 
         Flyway flyway = flyway();
         flyway.baseline();
@@ -189,6 +189,6 @@ class MySqlMigrationsIT {
             INSERT INTO clase (idClase, nombre, dia_semana, hora)
             VALUES (21, 'Clase heredada', 'MONDAY', '07:30:00.123456')
             """);
-        jdbc.update("INSERT INTO cliente_has_clase VALUES (11, 21)");
+        jdbc.update("INSERT INTO cliente_has_clase (Cliente_idCliente, Clase_idClase) VALUES (11, 21)");
     }
 }
