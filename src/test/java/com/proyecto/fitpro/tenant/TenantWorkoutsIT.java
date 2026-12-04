@@ -1,0 +1,316 @@
+package com.proyecto.fitpro.tenant;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proyecto.fitpro.model.Cliente;
+import com.proyecto.fitpro.model.Ejercicio;
+import com.proyecto.fitpro.model.Rutina;
+import com.proyecto.fitpro.repository.ClienteRepository;
+import com.proyecto.fitpro.repository.EjercicioRepository;
+import com.proyecto.fitpro.repository.RutinaRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.proyecto.fitpro.tenant.TenantMembership.Role.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@Testcontainers
+@ActiveProfiles("prod")
+@SpringBootTest(properties = {
+    "spring.flyway.enabled=true",
+    "spring.config.import=optional:classpath:/workouts-it-inexistente.properties"
+})
+@AutoConfigureMockMvc
+class TenantWorkoutsIT {
+
+    @Container
+    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
+        .withDatabaseName("fortiva_workouts")
+        .withUsername("fortiva_test")
+        .withPassword(UUID.randomUUID().toString())
+        .withUrlParam("sslMode", "DISABLED")
+        .withUrlParam("allowPublicKeyRetrieval", "true");
+
+    private static final String AUTH = "/api/v1/auth";
+    private static final String WORKOUTS = "/api/v1/workouts";
+    private static final String PASSWORD = "clave-ficticia-rutinas";
+
+    @DynamicPropertySource
+    static void mysqlProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+    }
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper json;
+    @Autowired private TenantRepository tenants;
+    @Autowired private GlobalIdentityRepository identities;
+    @Autowired private TenantMembershipRepository memberships;
+    @Autowired private ClienteRepository legacyClients;
+    @Autowired private RutinaRepository legacyWorkouts;
+    @Autowired private EjercicioRepository legacyExercises;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private JdbcTemplate jdbc;
+
+    private Tenant north;
+    private Tenant south;
+    private MockHttpSession northStaff;
+    private MockHttpSession southStaff;
+
+    @BeforeEach
+    void twoGyms() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        north = tenants.saveAndFlush(new Tenant("Gimnasio Norte", "norte-" + suffix, ZoneId.of("America/Bogota")));
+        south = tenants.saveAndFlush(new Tenant("Gimnasio Sur", "sur-" + suffix, ZoneId.of("America/Lima")));
+        northStaff = login(identity(north, GYM_OWNER), north);
+        southStaff = login(identity(south, GYM_ADMIN), south);
+    }
+
+    @Test
+    void propietariosYAdministradoresGestionanRutinasYSusEjerciciosDentroDelGimnasio() throws Exception {
+        int northClient = client(northStaff, identity(north, MEMBER));
+        int southClient = client(southStaff, identity(south, MEMBER));
+        int own = createWorkout(northStaff, northClient, "Fuerza Norte");
+        int foreign = createWorkout(southStaff, southClient, "Fuerza Sur");
+        int other = createWorkout(northStaff, northClient, "Movilidad");
+        int reps = createExercise(northStaff, own);
+        int foreignExercise = createExercise(southStaff, foreign);
+
+        mvc.perform(get(WORKOUTS).session(northStaff).param("size", "1")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(2)).andExpect(jsonPath("$.items[0].id").value(other));
+        mvc.perform(get(workout(foreign)).session(northStaff)).andExpect(status().isNotFound());
+        write(post(WORKOUTS), northStaff, Map.of("clienteId", southClient, "tenantId", south.getId(),
+            "rutina", Map.of("nombre", "Rutina cruzada"))).andExpect(status().isNotFound());
+        write(put(workout(foreign)), northStaff, Map.of("nombre", "Cruce")).andExpect(status().isNotFound());
+        write(delete(workout(foreign)), northStaff, Map.of()).andExpect(status().isNotFound());
+        write(post(exercises(foreign)), northStaff, exercise("Cruce", 3)).andExpect(status().isNotFound());
+        write(put(exercises(own) + "/" + foreignExercise), northStaff, exercise("Cruce", 3))
+            .andExpect(status().isNotFound());
+        write(delete(exercises(other) + "/" + reps), northStaff, Map.of()).andExpect(status().isNotFound());
+
+        write(put(workout(own)), northStaff, Map.of("nombre", "Fuerza editada", "objetivo", "Técnica", "nivel", "Inicial",
+                "clienteId", southClient, "tenantId", south.getId()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.clienteId").value(northClient))
+            .andExpect(jsonPath("$.objetivo").value("Técnica"));
+        write(put(exercises(own) + "/" + reps), northStaff, exercise("Sentadilla editada", 4))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.series").value(4))
+            .andExpect(jsonPath("$.repeticiones").value(10)).andExpect(jsonPath("$.descansoSegundos").value(45))
+            .andExpect(jsonPath("$.instrucciones").value("Mantén una postura neutra"));
+        write(post(exercises(own)), northStaff, exercise("Inválido", 0)).andExpect(status().isBadRequest());
+        write(delete(exercises(own) + "/" + reps), northStaff, Map.of()).andExpect(status().isNoContent());
+        int remaining = createExercise(northStaff, own);
+        write(delete(workout(own)), northStaff, Map.of()).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ejercicio WHERE idEjercicio = ?", Integer.class, remaining))
+            .isZero();
+        mvc.perform(get(exercises(foreign) + "/" + foreignExercise).session(southStaff)).andExpect(status().isOk());
+    }
+
+    @Test
+    void entrenadoresSoloPersonalizanRutinasPropiasDeAlumnosAutorizadosEnElMomento() throws Exception {
+        GlobalIdentity coach = identity(north, TRAINER);
+        GlobalIdentity secondCoach = identity(north, TRAINER);
+        int trainer = trainer(northStaff, coach);
+        int otherTrainer = trainer(northStaff, secondCoach);
+        GlobalIdentity student = identity(north, MEMBER);
+        int client = client(northStaff, student);
+        int unassigned = client(northStaff, identity(north, MEMBER));
+        int foreignTrainer = trainer(southStaff, identity(south, TRAINER));
+        int plan = created(write(post("/api/v1/plans"), northStaff, Map.of(
+            "nombre", "Plan con clases", "precioContrato", 1000, "duracionDias", 30, "incluyeClases", true)));
+        created(write(post("/api/v1/subscriptions"), northStaff, Map.of("clienteId", client, "planId", plan)));
+        int classId = enroll(northStaff, trainer, client);
+        enroll(northStaff, otherTrainer, client);
+
+        var coachSession = login(coach, north);
+        var otherSession = login(secondCoach, north);
+        write(post(WORKOUTS), coachSession, Map.of("clienteId", unassigned, "rutina", Map.of("nombre", "No autorizado")))
+            .andExpect(status().isNotFound());
+        write(post(WORKOUTS), coachSession, Map.of("clienteId", client, "entrenadorId", otherTrainer,
+            "rutina", Map.of("nombre", "Suplantación"))).andExpect(status().isForbidden());
+        write(post(WORKOUTS), northStaff, Map.of("clienteId", client, "entrenadorId", foreignTrainer,
+            "rutina", Map.of("nombre", "Otro gimnasio"))).andExpect(status().isNotFound());
+        int routine = createWorkout(coachSession, client, "Rutina de clase");
+        int id = createExercise(coachSession, routine);
+        write(put(exercises(routine) + "/" + id), coachSession, exercise("Ajuste individual", 5))
+            .andExpect(status().isOk());
+        mvc.perform(get(workout(routine)).session(coachSession)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.entrenadorId").value(trainer));
+        write(put(workout(routine)), otherSession, Map.of("nombre", "Otro entrenador")).andExpect(status().isNotFound());
+
+        write(delete("/api/v1/classes/" + classId + "/enrollments/" + client), northStaff, Map.of())
+            .andExpect(status().isNoContent());
+        mvc.perform(get(WORKOUTS).session(coachSession)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(exercises(routine)).session(coachSession)).andExpect(status().isNotFound());
+        write(put(exercises(routine) + "/" + id), coachSession, exercise("Sin autorización", 2))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(exercises(routine)).session(login(student, north))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].series").value(5));
+    }
+
+    @Test
+    void sociosVenSusEjerciciosPeroNoLosDeOtrosNiPuedenModificarlos() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int ownClient = client(northStaff, member);
+        int peer = client(northStaff, identity(north, MEMBER));
+        int own = createWorkout(northStaff, ownClient, "Mi rutina");
+        int other = createWorkout(northStaff, peer, "Otra rutina");
+        int ownExercise = createExercise(northStaff, own);
+        int peerExercise = createExercise(northStaff, other);
+        var memberSession = login(member, north);
+
+        mvc.perform(get(WORKOUTS).session(memberSession)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(own));
+        mvc.perform(get(WORKOUTS).session(memberSession).param("clienteId", Integer.toString(peer)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(exercises(other)).session(memberSession)).andExpect(status().isNotFound());
+        mvc.perform(get(exercises(own) + "/" + peerExercise).session(memberSession)).andExpect(status().isNotFound());
+        mvc.perform(get(exercises(own) + "/" + ownExercise).session(memberSession)).andExpect(status().isOk());
+        write(put(exercises(own) + "/" + ownExercise), memberSession, exercise("No autorizado", 3))
+            .andExpect(status().isForbidden());
+        write(delete(workout(own)), memberSession, Map.of()).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void elLegadoConservaSusRutinasYMySQLImpideVincularlasFueraDelAmbito() throws Exception {
+        int northClient = client(northStaff, identity(north, MEMBER));
+        int southTrainer = trainer(southStaff, identity(south, TRAINER));
+        int scoped = createWorkout(northStaff, northClient, "RutinaReservada");
+        int scopedExercise = createExercise(northStaff, scoped);
+        var legacyClient = new Cliente();
+        legacyClient.setNombre("Cliente");
+        legacyClient.setApellido("Histórico");
+        legacyClients.saveAndFlush(legacyClient);
+        var historical = new Rutina();
+        historical.setNombre("RutinaHistorica");
+        historical.setCliente(legacyClient);
+        int oldWorkout = legacyWorkouts.saveAndFlush(historical).getIdRutina();
+        var exercise = new Ejercicio();
+        exercise.setNombre("Ejercicio histórico");
+        exercise.setRutina(historical);
+        int oldExercise = legacyExercises.saveAndFlush(exercise).getIdEjercicio();
+
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO rutina (nombre,idCliente) VALUES ('Cruce',?)", northClient))
+            .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO rutina (nombre,tenant_id,idCliente) VALUES ('Cruce',?,?)",
+            north.getId(), legacyClient.getIdCliente())).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE rutina SET Entrenador_idEntrenador = ? WHERE idRutina = ?",
+            southTrainer, scoped)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE ejercicio SET Rutina_idRutina = ? WHERE idEjercicio = ?",
+            scoped, oldExercise)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE ejercicio SET Rutina_idRutina = ? WHERE idEjercicio = ?",
+            oldWorkout, scopedExercise)).isInstanceOf(DataIntegrityViolationException.class);
+
+        String adminEmail = "admin-rutinas-" + UUID.randomUUID() + "@example.test";
+        jdbc.update("INSERT INTO administrador (nombre,email,password) VALUES ('Admin legado',?,?)",
+            adminEmail, encoder.encode(PASSWORD));
+        var oldSession = new MockHttpSession();
+        mvc.perform(post("/login").with(csrf()).session(oldSession).param("username", adminEmail).param("password", PASSWORD))
+            .andExpect(redirectedUrl("/admin/panel"));
+        mvc.perform(get("/admin/rutinas").session(oldSession)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("RutinaHistorica")))
+            .andExpect(content().string(not(containsString("RutinaReservada"))));
+        mvc.perform(post("/admin/rutina/eliminar/" + scoped).with(csrf()).session(oldSession))
+            .andExpect(status().is3xxRedirection());
+        mvc.perform(post("/admin/ejercicio/eliminar/" + scopedExercise).with(csrf()).session(oldSession))
+            .andExpect(status().is3xxRedirection());
+        assertThat(legacyWorkouts.findById(scoped)).isEmpty();
+        assertThat(legacyExercises.findById(scopedExercise)).isEmpty();
+        assertThat(legacyExercises.findById(oldExercise)).isPresent();
+        mvc.perform(get(exercises(scoped) + "/" + scopedExercise).session(northStaff)).andExpect(status().isOk());
+    }
+
+    private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {
+        int classId = created(write(post("/api/v1/classes"), staff, Map.of(
+            "nombre", "Clase de alumnos", "capacidad", 5, "diaSemana", "MONDAY", "hora", "07:30",
+            "duracionMinutos", 30, "entrenadorId", trainer)));
+        write(post("/api/v1/classes/" + classId + "/enrollments"), staff, Map.of("clienteId", client))
+            .andExpect(status().isCreated());
+        return classId;
+    }
+
+    private GlobalIdentity identity(Tenant gym, TenantMembership.Role role) {
+        var identity = new GlobalIdentity(UUID.randomUUID() + "@example.test");
+        identity.replacePasswordHash(encoder.encode(PASSWORD));
+        identities.saveAndFlush(identity);
+        memberships.saveAndFlush(new TenantMembership(identity, gym, role, TenantMembership.Status.ACTIVE));
+        return identity;
+    }
+
+    private MockHttpSession login(GlobalIdentity identity, Tenant gym) throws Exception {
+        var session = new MockHttpSession();
+        write(post(AUTH + "/login"), session, Map.of("email", identity.getEmail(), "password", PASSWORD))
+            .andExpect(status().isNoContent());
+        write(post(AUTH + "/gym"), session, Map.of("slug", gym.getSlug())).andExpect(status().isOk());
+        return session;
+    }
+
+    private int client(MockHttpSession staff, GlobalIdentity identity) throws Exception {
+        return created(write(post("/api/v1/clients"), staff, Map.of("email", identity.getEmail(),
+            "profile", Map.of("nombre", "Cliente", "apellido", "Demo"))));
+    }
+
+    private int trainer(MockHttpSession staff, GlobalIdentity identity) throws Exception {
+        return created(write(post("/api/v1/trainers"), staff, Map.of("email", identity.getEmail(),
+            "profile", Map.of("nombre", "Entrenador Demo"))));
+    }
+
+    private int createWorkout(MockHttpSession session, int client, String name) throws Exception {
+        return created(write(post(WORKOUTS), session, Map.of("clienteId", client, "rutina", Map.of("nombre", name))));
+    }
+
+    private int createExercise(MockHttpSession session, int workout) throws Exception {
+        return created(write(post(exercises(workout)), session, exercise("Sentadilla", 3)));
+    }
+
+    private Map<String, Object> exercise(String name, int sets) {
+        return Map.of("nombre", name, "series", sets, "repeticiones", 10, "descansoSegundos", 45,
+            "instrucciones", "Mantén una postura neutra");
+    }
+
+    private String workout(int id) {
+        return WORKOUTS + "/" + id;
+    }
+
+    private String exercises(int id) {
+        return workout(id) + "/exercises";
+    }
+
+    private int created(ResultActions actions) throws Exception {
+        return json.readTree(actions.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+            .path("id").asInt();
+    }
+
+    private ResultActions write(MockHttpServletRequestBuilder request, MockHttpSession session, Object body)
+            throws Exception {
+        var csrfResponse = mvc.perform(get(AUTH + "/csrf").session(session)).andExpect(status().isOk()).andReturn();
+        var token = json.readTree(csrfResponse.getResponse().getContentAsString());
+        return mvc.perform(request.session(session).contentType("application/json")
+            .header(token.path("headerName").asText(), token.path("token").asText()).content(json.writeValueAsString(body)));
+    }
+}
