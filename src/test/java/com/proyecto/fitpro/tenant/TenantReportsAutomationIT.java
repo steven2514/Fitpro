@@ -1,0 +1,286 @@
+package com.proyecto.fitpro.tenant;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.proyecto.fitpro.service.NotificacionService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static com.proyecto.fitpro.tenant.TenantMembership.Role.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@Testcontainers
+@ActiveProfiles("prod")
+@SpringBootTest(properties = {
+    "spring.flyway.enabled=true",
+    "fortiva.notices.enabled=false",
+    "spring.config.import=optional:classpath:/reports-it-inexistente.properties"
+})
+@AutoConfigureMockMvc
+class TenantReportsAutomationIT {
+
+    @Container
+    private static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
+        .withDatabaseName("fortiva_reports")
+        .withUsername("fortiva_test")
+        .withPassword(UUID.randomUUID().toString())
+        .withUrlParam("sslMode", "DISABLED")
+        .withUrlParam("allowPublicKeyRetrieval", "true");
+
+    private static final String AUTH = "/api/v1/auth";
+    private static final String REPORTS = "/api/v1/reports";
+    private static final String PASSWORD = "clave-ficticia-reportes";
+    private static final Instant FIRST_RUN = Instant.parse("2030-01-05T23:30:00Z");
+    private static final LocalDate TEST_PERIOD_START = LocalDate.of(2030, 1, 1);
+    private static final LocalDate TEST_EXPIRY = LocalDate.of(2030, 1, 11);
+
+    @DynamicPropertySource
+    static void mysqlProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", MYSQL::getUsername);
+        registry.add("spring.datasource.password", MYSQL::getPassword);
+    }
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper json;
+    @Autowired private TenantRepository tenants;
+    @Autowired private GlobalIdentityRepository identities;
+    @Autowired private TenantMembershipRepository memberships;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private TenantExpiryNotices notices;
+    @Autowired private ExpiryNoticeStore noticeStore;
+    @MockitoBean private NotificacionService mail;
+
+    private Tenant north;
+    private Tenant south;
+    private MockHttpSession northStaff;
+    private MockHttpSession southStaff;
+
+    @BeforeEach
+    void twoGyms() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        north = tenants.saveAndFlush(new Tenant("Gimnasio Tokio", "norte-" + suffix, ZoneId.of("Asia/Tokyo")));
+        south = tenants.saveAndFlush(new Tenant("Gimnasio Honolulu", "sur-" + suffix, ZoneId.of("Pacific/Honolulu")));
+        northStaff = login(identity(north, GYM_OWNER), north);
+        southStaff = login(identity(south, GYM_ADMIN), south);
+    }
+
+    @Test
+    void agregaDatosRealesDelGimnasioYRespetaElPeriodoYLaPrivacidad() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int client = client(northStaff, member);
+        int olderClient = client(northStaff, identity(north, MEMBER));
+        int foreign = client(southStaff, identity(south, MEMBER));
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        jdbc.update("UPDATE cliente SET fecha_registro = ? WHERE idCliente = ?", today.minusDays(12), olderClient);
+        int plan = plan(northStaff, "Plan medido", 1800);
+        int foreignPlan = plan(southStaff, "Plan ajeno", 9000);
+        int subscription = contract(northStaff, client, plan);
+        contract(southStaff, foreign, foreignPlan);
+        jdbc.update("UPDATE suscripcion SET fecha_fin = ? WHERE idSuscripcion = ?", today.plusDays(3), subscription);
+        int clazz = clazz(northStaff, "Clase visible", 4);
+        clazz(southStaff, "Clase ajena", 12);
+        write(post("/api/v1/classes/" + clazz + "/enrollments"), northStaff, Map.of("clienteId", client))
+            .andExpect(status().isCreated());
+        var memberSession = login(member, north);
+        write(put("/api/v1/progress/measurements/" + today), memberSession, Map.of("pesoKg", 63.45, "estaturaMetros", 1.73))
+            .andExpect(status().isOk());
+
+        String from = today.minusDays(1).toString();
+        String until = today.plusDays(1).toString();
+        mvc.perform(get(REPORTS + "/dashboard").session(northStaff).param("desde", from).param("hasta", until)
+                .param("tenantId", Long.toString(south.getId())))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.fechaLocal").value(today.toString()))
+            .andExpect(jsonPath("$.zonaHoraria").value("Asia/Tokyo"))
+            .andExpect(jsonPath("$.sociosActivos").value(2)).andExpect(jsonPath("$.suscripcionesVigentes").value(1))
+            .andExpect(jsonPath("$.vencimientosProximos").value(1)).andExpect(jsonPath("$.clases").value(1))
+            .andExpect(jsonPath("$.inscritos").value(1)).andExpect(jsonPath("$.capacidad").value(4))
+            .andExpect(jsonPath("$.ocupacionPorcentaje").value(25))
+            .andExpect(jsonPath("$.importeContratadoCop").value(1800)).andExpect(jsonPath("$.pagosRecibidos").doesNotExist())
+            .andExpect(content().string(not(containsString("63.45"))));
+        mvc.perform(get(REPORTS + "/growth").session(northStaff).param("desde", from).param("hasta", until))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.meses[0].sociosRegistrados").value(1));
+        mvc.perform(get(REPORTS + "/growth").session(northStaff).param("desde", from))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(REPORTS + "/dashboard").session(northStaff)
+                .param("desde", today.minusYears(3).toString()).param("hasta", until))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(REPORTS + "/dashboard").session(memberSession)).andExpect(status().isForbidden());
+        mvc.perform(get(REPORTS + "/dashboard").session(southStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.importeContratadoCop").value(9000))
+            .andExpect(jsonPath("$.inscritos").value(0));
+    }
+
+    @Test
+    void reportesPaginadosYExportacionesNoExponenOtroGimnasioNiFormulas() throws Exception {
+        int client = client(northStaff, identity(north, MEMBER));
+        int northPlan = plan(northStaff, "=2+2", 1500);
+        plan(southStaff, "Plan reservado del sur", 2500);
+        contract(northStaff, client, northPlan);
+        int northClass = clazz(northStaff, "Entrenamiento Norte", 10);
+        clazz(southStaff, "Clase reservada del sur", 20);
+        mvc.perform(get(REPORTS + "/plans").session(northStaff).param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].planId").value(northPlan))
+            .andExpect(jsonPath("$.items[0].suscripcionesVigentes").value(1));
+        mvc.perform(get(REPORTS + "/classes").session(northStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].claseId").value(northClass));
+        mvc.perform(get(REPORTS + "/export").session(northStaff).param("tipo", "PLANS"))
+            .andExpect(status().isOk()).andExpect(header().string("Content-Disposition", containsString("fortiva-plans.csv")))
+            .andExpect(content().string(containsString("'=2+2")))
+            .andExpect(content().string(not(containsString("Plan reservado del sur"))));
+        mvc.perform(get(REPORTS + "/export").session(northStaff).param("tipo", "CLASSES"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("Entrenamiento Norte")))
+            .andExpect(content().string(not(containsString("Clase reservada del sur"))));
+        mvc.perform(get(REPORTS + "/export").session(login(identity(north, TRAINER), north)).param("tipo", "GROWTH"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void dosTrabajadoresEntreganUnaVezPorVencimientoYUsanLaFechaLocal() throws Exception {
+        GlobalIdentity first = identity(north, MEMBER);
+        GlobalIdentity second = identity(south, MEMBER);
+        int northSubscription = fixtureSubscription(northStaff, first, "Plan Tokio");
+        int southSubscription = fixtureSubscription(southStaff, second, "Plan Honolulu");
+        when(mail.enviar(anyString(), anyString(), anyString())).thenReturn(true);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = executor.submit(() -> { start.await(); notices.process(FIRST_RUN); return null; });
+            var b = executor.submit(() -> { start.await(); notices.process(FIRST_RUN); return null; });
+            start.countDown();
+            a.get(20, TimeUnit.SECONDS);
+            b.get(20, TimeUnit.SECONDS);
+        }
+        verify(mail, times(1)).enviar(eq(first.getEmail()), anyString(), argThat(body ->
+            body.contains("Plan Tokio") && body.contains("Gimnasio Tokio") && body.contains("2030-01-11")));
+        verify(mail, never()).enviar(eq(second.getEmail()), anyString(), anyString());
+        assertThat(statusOf(north.getId(), northSubscription)).isEqualTo("SENT");
+
+        notices.process(FIRST_RUN.plusSeconds(86400));
+        notices.process(FIRST_RUN.plusSeconds(86400));
+        verify(mail, times(1)).enviar(eq(first.getEmail()), anyString(), anyString());
+        verify(mail, times(1)).enviar(eq(second.getEmail()), anyString(), argThat(body ->
+            body.contains("Plan Honolulu") && body.contains("Gimnasio Honolulu")));
+        assertThat(statusOf(south.getId(), southSubscription)).isEqualTo("SENT");
+        assertThatThrownBy(() -> jdbc.update("""
+            INSERT INTO tenant_expiry_notice (tenant_id,subscription_id,expires_on,created_at)
+            VALUES (?,?,?,UTC_TIMESTAMP(6))
+            """, south.getId(), northSubscription, TEST_EXPIRY)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void reservaDescartaCambiosYNoReintentaUnaEntregaIncierta() throws Exception {
+        GlobalIdentity changed = identity(north, MEMBER);
+        GlobalIdentity uncertain = identity(north, MEMBER);
+        int changedSubscription = fixtureSubscription(northStaff, changed, "Contrato renovado");
+        int uncertainSubscription = fixtureSubscription(northStaff, uncertain, "Contrato fallido");
+        LocalDate local = FIRST_RUN.atZone(ZoneId.of(north.getTimeZone())).toLocalDate();
+        noticeStore.enqueue(north.getId(), local);
+        jdbc.update("UPDATE suscripcion SET fecha_fin = ? WHERE idSuscripcion = ?", TEST_EXPIRY.plusDays(30),
+            changedSubscription);
+        when(mail.enviar(eq(uncertain.getEmail()), anyString(), anyString())).thenReturn(false);
+
+        notices.process(FIRST_RUN);
+        notices.process(FIRST_RUN);
+        assertThat(statusOf(north.getId(), changedSubscription)).isEqualTo("DISCARDED");
+        assertThat(statusOf(north.getId(), uncertainSubscription)).isEqualTo("UNCONFIRMED");
+        verify(mail, never()).enviar(eq(changed.getEmail()), anyString(), anyString());
+        verify(mail, times(1)).enviar(eq(uncertain.getEmail()), anyString(), anyString());
+    }
+
+    private String statusOf(long tenant, int subscription) {
+        return jdbc.queryForObject("""
+            SELECT status FROM tenant_expiry_notice WHERE tenant_id = ? AND subscription_id = ?
+            """, String.class, tenant, subscription);
+    }
+
+    private int fixtureSubscription(MockHttpSession staff, GlobalIdentity member, String name) throws Exception {
+        int client = client(staff, member);
+        int subscription = contract(staff, client, plan(staff, name, 2000));
+        jdbc.update("UPDATE suscripcion SET fecha_inicio = ?, fecha_fin = ? WHERE idSuscripcion = ?",
+            TEST_PERIOD_START, TEST_EXPIRY, subscription);
+        return subscription;
+    }
+
+    private int plan(MockHttpSession staff, String name, int price) throws Exception {
+        return created(write(post("/api/v1/plans"), staff, Map.of("nombre", name, "precioContrato", price,
+            "duracionDias", 30, "incluyeClases", true)));
+    }
+
+    private int contract(MockHttpSession staff, int client, int plan) throws Exception {
+        return created(write(post("/api/v1/subscriptions"), staff, Map.of("clienteId", client, "planId", plan)));
+    }
+
+    private int clazz(MockHttpSession staff, String name, int capacity) throws Exception {
+        return created(write(post("/api/v1/classes"), staff, Map.of("nombre", name,
+            "diaSemana", "MONDAY", "hora", "07:30", "capacidad", capacity, "duracionMinutos", 30)));
+    }
+
+    private GlobalIdentity identity(Tenant gym, TenantMembership.Role role) {
+        var identity = new GlobalIdentity(UUID.randomUUID() + "@example.test");
+        identity.replacePasswordHash(encoder.encode(PASSWORD));
+        identities.saveAndFlush(identity);
+        memberships.saveAndFlush(new TenantMembership(identity, gym, role, TenantMembership.Status.ACTIVE));
+        return identity;
+    }
+
+    private MockHttpSession login(GlobalIdentity identity, Tenant gym) throws Exception {
+        var session = new MockHttpSession();
+        write(post(AUTH + "/login"), session, Map.of("email", identity.getEmail(), "password", PASSWORD))
+            .andExpect(status().isNoContent());
+        write(post(AUTH + "/gym"), session, Map.of("slug", gym.getSlug())).andExpect(status().isOk());
+        return session;
+    }
+
+    private int client(MockHttpSession staff, GlobalIdentity identity) throws Exception {
+        return created(write(post("/api/v1/clients"), staff, Map.of("email", identity.getEmail(),
+            "profile", Map.of("nombre", "Cliente", "apellido", "Demo"))));
+    }
+
+    private int created(ResultActions actions) throws Exception {
+        var response = actions.andExpect(status().isCreated()).andReturn();
+        return json.readTree(response.getResponse().getContentAsString()).path("id").asInt();
+    }
+
+    private ResultActions write(MockHttpServletRequestBuilder request, MockHttpSession session, Object body)
+            throws Exception {
+        var csrf = mvc.perform(get(AUTH + "/csrf").session(session)).andExpect(status().isOk()).andReturn();
+        var token = json.readTree(csrf.getResponse().getContentAsString());
+        return mvc.perform(request.session(session).contentType("application/json")
+            .header(token.path("headerName").asText(), token.path("token").asText()).content(json.writeValueAsString(body)));
+    }
+}
