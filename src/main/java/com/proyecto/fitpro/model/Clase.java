@@ -1,6 +1,8 @@
 package com.proyecto.fitpro.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -45,6 +47,7 @@ public class Clase {
 
     /** Día de la semana en que se repite la clase. */
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "dia_semana", length = 10)
     private DayOfWeek diaSemana;
 

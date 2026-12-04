@@ -32,4 +32,4 @@ jobs:
           overwrite-settings: false
 
       - name: Verify
-        run: bash ./mvnw --batch-mode --no-transfer-progress verify
+        run: bash ./mvnw --batch-mode --no-transfer-progress -Pmysql-it verify
