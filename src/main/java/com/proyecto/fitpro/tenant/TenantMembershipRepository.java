@@ -1,6 +1,8 @@
 package com.proyecto.fitpro.tenant;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -21,6 +23,13 @@ interface TenantMembershipRepository extends JpaRepository<TenantMembership, Lon
 
     @Query(ACTIVE_MEMBERSHIPS + " and gym.slug = :slug")
     Optional<TenantMembership> findAuthorizedMembership(
+        long identityId, long credentialVersion, String slug, GlobalIdentity.Status identityStatus,
+        Tenant.Status tenantStatus, TenantMembership.Status membershipStatus
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query(ACTIVE_MEMBERSHIPS + " and gym.slug = :slug")
+    Optional<TenantMembership> lockAuthorizedMembership(
         long identityId, long credentialVersion, String slug, GlobalIdentity.Status identityStatus,
         Tenant.Status tenantStatus, TenantMembership.Status membershipStatus
     );

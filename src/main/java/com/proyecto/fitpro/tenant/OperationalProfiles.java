@@ -1,0 +1,113 @@
+package com.proyecto.fitpro.tenant;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+
+import static com.proyecto.fitpro.tenant.OperationalProfileDtos.*;
+import static com.proyecto.fitpro.tenant.TenantMembership.Role.*;
+
+@Service
+@Transactional(readOnly = true)
+class OperationalProfiles {
+
+    private final ActiveTenantResolver resolver;
+    private final OperationalProfileStore store;
+
+    OperationalProfiles(ActiveTenantResolver resolver, OperationalProfileStore store) {
+        this.resolver = resolver;
+        this.store = store;
+    }
+
+    public ResultPage<ClientProfile> clients(String slug, String query, int page, int size) {
+        var gym = requireManager(resolver.resolve(slug));
+        return store.clients(gym.id(), search(query, page, size), page, size);
+    }
+
+    public ResultPage<TrainerProfile> trainers(String slug, String query, int page, int size) {
+        var gym = requireManager(resolver.resolve(slug));
+        return store.trainers(gym.id(), search(query, page, size), page, size);
+    }
+
+    public ClientProfile client(String slug, int id) {
+        var gym = resolver.resolve(slug);
+        return store.client(gym.id(), id, viewer(gym.role(), MEMBER));
+    }
+
+    public TrainerProfile trainer(String slug, int id) {
+        var gym = resolver.resolve(slug);
+        return store.trainer(gym.id(), id, viewer(gym.role(), TRAINER));
+    }
+
+    @Transactional
+    public ClientProfile createClient(String slug, NewClient input) {
+        var gym = requireManager(resolver.resolveForWrite(slug));
+        long identity = store.eligibleIdentity(gym.id(), input.email(), MEMBER);
+        int id = store.createClient(gym.id(), identity, input.profile(), LocalDate.now(gym.timeZone()));
+        return store.client(gym.id(), id, null);
+    }
+
+    @Transactional
+    public TrainerProfile createTrainer(String slug, NewTrainer input) {
+        var gym = requireManager(resolver.resolveForWrite(slug));
+        long identity = store.eligibleIdentity(gym.id(), input.email(), TRAINER);
+        int id = store.createTrainer(gym.id(), identity, input.profile());
+        return store.trainer(gym.id(), id, null);
+    }
+
+    @Transactional
+    public ClientProfile updateClient(String slug, int id, ClientDetails input) {
+        var gym = requireManager(resolver.resolveForWrite(slug));
+        store.updateClient(gym.id(), id, input);
+        return store.client(gym.id(), id, null);
+    }
+
+    @Transactional
+    public TrainerProfile updateTrainer(String slug, int id, TrainerDetails input) {
+        var gym = requireManager(resolver.resolveForWrite(slug));
+        store.updateTrainer(gym.id(), id, input);
+        return store.trainer(gym.id(), id, null);
+    }
+
+    @Transactional
+    public void deleteClient(String slug, int id) {
+        store.deleteClient(requireManager(resolver.resolveForWrite(slug)).id(), id);
+    }
+
+    @Transactional
+    public void deleteTrainer(String slug, int id) {
+        store.deleteTrainer(requireManager(resolver.resolveForWrite(slug)).id(), id);
+    }
+
+    private static ActiveTenantResolver.ActiveTenant requireManager(ActiveTenantResolver.ActiveTenant gym) {
+        if (!managesProfiles(gym.role())) {
+            throw new AccessDeniedException("Acceso no autorizado a perfiles");
+        }
+        return gym;
+    }
+
+    private static Long viewer(TenantMembership.Role role, TenantMembership.Role ownRole) {
+        if (managesProfiles(role)) {
+            return null;
+        }
+        if (role != ownRole) {
+            throw new AccessDeniedException("Acceso no autorizado a perfiles");
+        }
+        return ActiveTenantResolver.requirePrincipal().identityId();
+    }
+
+    private static boolean managesProfiles(TenantMembership.Role role) {
+        return role == GYM_OWNER || role == GYM_ADMIN;
+    }
+
+    private static String search(String query, int page, int size) {
+        if (query.length() > 100 || page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda o paginación no válida");
+        }
+        return query.strip();
+    }
+}

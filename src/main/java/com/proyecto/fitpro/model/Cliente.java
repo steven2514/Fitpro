@@ -14,6 +14,8 @@ import java.util.Set;
 
 @Entity
 @Table(name = "cliente")
+// El acceso por gimnasio usa consultas explícitas. Este mapeo mantiene aislado el flujo legado.
+@org.hibernate.annotations.SQLRestriction("tenant_id IS NULL")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,6 +25,9 @@ public class Cliente {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "idCliente")
     private Integer idCliente;
+
+    @Column(name = "tenant_id", insertable = false, updatable = false)
+    private Long tenantId;
 
     @NotBlank(message = "El nombre es requerido")
     @Size(min = 2, max = 50, message = "El nombre debe tener entre 2 y 50 caracteres")

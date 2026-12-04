@@ -79,6 +79,7 @@ public class EntrenadorServiceImpl implements EntrenadorService {
 
     @Override
     public void eliminar(Integer id) {
+        Entrenador entrenador = buscar(id);
         long clases = claseRepository.countByEntrenador_IdEntrenador(id);
         if (clases > 0) {
             throw new NegocioException("No se puede eliminar: el entrenador tiene " + clases
@@ -86,7 +87,7 @@ public class EntrenadorServiceImpl implements EntrenadorService {
         }
         // Sus rutinas quedan como creadas por la administración
         rutinaRepository.findByEntrenador_IdEntrenadorOrderByIdRutinaDesc(id).forEach(r -> r.setEntrenador(null));
-        entrenadorRepository.deleteById(id);
+        entrenadorRepository.delete(entrenador);
     }
 
     @Override
@@ -131,13 +132,12 @@ public class EntrenadorServiceImpl implements EntrenadorService {
     @Override
     public Rutina crearRutina(Integer idEntrenador, Integer idCliente, String nombre, String objetivo, String nivel) {
         Entrenador entrenador = buscar(idEntrenador);
-        boolean esAlumno = obtenerAlumnos(idEntrenador).stream().anyMatch(c -> c.getIdCliente().equals(idCliente));
-        if (!esAlumno) {
-            throw new NegocioException("Sólo puedes crear rutinas para clientes inscritos en tus clases");
-        }
+        Cliente alumno = obtenerAlumnos(idEntrenador).stream()
+            .filter(cliente -> cliente.getIdCliente().equals(idCliente))
+            .findFirst().orElseThrow(() -> new NegocioException("Sólo puedes crear rutinas para clientes inscritos en tus clases"));
         Rutina rutina = new Rutina();
         rutina.setEntrenador(entrenador);
-        rutina.setCliente(clienteRepository.getReferenceById(idCliente));
+        rutina.setCliente(alumno);
         rutina.setNombre(nombre);
         rutina.setObjetivo(objetivo);
         rutina.setNivel(nivel);

@@ -13,15 +13,17 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = GlobalAuthController.class)
+@RestControllerAdvice(assignableTypes = {GlobalAuthController.class, OperationalProfilesController.class})
 class GlobalAuthErrors {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalAuthErrors.class);
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+        MethodArgumentTypeMismatchException.class})
     ProblemDetail invalidBody() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Los datos enviados no son válidos");
     }
@@ -48,7 +50,7 @@ class GlobalAuthErrors {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception error) {
-        log.error("Error de autenticación global ({})", error.getClass().getSimpleName());
+        log.error("Error en la API global ({})", error.getClass().getSimpleName());
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno del servidor");
     }
 }

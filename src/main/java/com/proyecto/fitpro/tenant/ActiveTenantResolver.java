@@ -34,6 +34,18 @@ public class ActiveTenantResolver {
         ).map(ActiveTenantResolver::toActiveTenant).orElseThrow(ActiveTenantResolver::denied);
     }
 
+    // Invocado dentro de la transacción de escritura del módulo que modifica los datos.
+    ActiveTenant resolveForWrite(String requestedSlug) {
+        GlobalIdentityPrincipal principal = requirePrincipal();
+        if (!Tenant.validSlug(requestedSlug)) {
+            throw denied();
+        }
+        return memberships.lockAuthorizedMembership(
+            principal.identityId(), principal.credentialVersion(), requestedSlug, GlobalIdentity.Status.ACTIVE,
+            Tenant.Status.ACTIVE, TenantMembership.Status.ACTIVE
+        ).map(ActiveTenantResolver::toActiveTenant).orElseThrow(ActiveTenantResolver::denied);
+    }
+
     @Transactional(readOnly = true)
     public List<ActiveTenant> availableTenants() {
         GlobalIdentityPrincipal principal = requirePrincipal();
