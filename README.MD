@@ -60,8 +60,8 @@ Sistema de gestión para gimnasios, con un panel para administradores y otro par
    ```bash
    ./mvnw spring-boot:run
    ```
-   Con el perfil de desarrollo (muestra el SQL, recarga las plantillas sin reiniciar y, si no hay
-   correo configurado, escribe en la consola el enlace de recuperación de contraseña):
+   Con el perfil de desarrollo se muestran las consultas SQL y se recargan las plantillas.
+   Configura SMTP para recibir correos de recuperación:
    ```bash
    ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
    ```

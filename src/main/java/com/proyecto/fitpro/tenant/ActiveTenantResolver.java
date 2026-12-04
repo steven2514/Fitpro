@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneId;
+import java.util.List;
 
 @Service
 public class ActiveTenantResolver {
@@ -22,17 +23,44 @@ public class ActiveTenantResolver {
 
     @Transactional(readOnly = true)
     public ActiveTenant resolve(String requestedSlug) {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken
-                || !(auth.getPrincipal() instanceof GlobalIdentityPrincipal principal)
-                || !Tenant.validSlug(requestedSlug)) {
+        GlobalIdentityPrincipal principal = currentPrincipal();
+        if (principal == null || !Tenant.validSlug(requestedSlug)) {
             throw denied();
         }
 
-        TenantMembership membership = memberships.findAuthorizedMembership(
-            principal.identityId(), requestedSlug, GlobalIdentity.Status.ACTIVE,
+        return memberships.findAuthorizedMembership(
+            principal.identityId(), principal.credentialVersion(), requestedSlug, GlobalIdentity.Status.ACTIVE,
             Tenant.Status.ACTIVE, TenantMembership.Status.ACTIVE
-        ).orElseThrow(ActiveTenantResolver::denied);
+        ).map(ActiveTenantResolver::toActiveTenant).orElseThrow(ActiveTenantResolver::denied);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ActiveTenant> availableTenants() {
+        GlobalIdentityPrincipal principal = requirePrincipal();
+        return memberships.findAvailableMemberships(
+            principal.identityId(), principal.credentialVersion(), GlobalIdentity.Status.ACTIVE,
+            Tenant.Status.ACTIVE, TenantMembership.Status.ACTIVE
+        ).stream().map(ActiveTenantResolver::toActiveTenant).toList();
+    }
+
+    static GlobalIdentityPrincipal requirePrincipal() {
+        GlobalIdentityPrincipal principal = currentPrincipal();
+        if (principal == null) {
+            throw denied();
+        }
+        return principal;
+    }
+
+    static GlobalIdentityPrincipal currentPrincipal() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken
+                || !(auth.getPrincipal() instanceof GlobalIdentityPrincipal principal)) {
+            return null;
+        }
+        return principal;
+    }
+
+    private static ActiveTenant toActiveTenant(TenantMembership membership) {
         Tenant gym = membership.getTenant();
         return new ActiveTenant(gym.getId(), gym.getSlug(), ZoneId.of(gym.getTimeZone()), membership.getRole());
     }
