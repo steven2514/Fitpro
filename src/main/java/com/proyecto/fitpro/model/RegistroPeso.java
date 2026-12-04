@@ -1,6 +1,7 @@
 package com.proyecto.fitpro.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.SQLRestriction;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -12,6 +13,7 @@ import java.time.LocalDate;
 /** Una medición de peso del cliente. Se guarda como máximo una por día (la última del día manda). */
 @Entity
 @Table(name = "registro_peso")
+@SQLRestriction("tenant_id IS NULL")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -21,6 +23,9 @@ public class RegistroPeso {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "idRegistro")
     private Integer idRegistro;
+
+    @Column(name = "tenant_id", insertable = false, updatable = false)
+    private Long tenantId;
 
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
