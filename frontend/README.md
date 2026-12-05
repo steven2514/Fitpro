@@ -4,7 +4,7 @@
 
 Requiere Node.js 24 y npm. Desde este directorio, ejecutar `npm ci` y `npm run dev`. Abrir http://127.0.0.1:5173/app/acceso. Vite reenvía `/api/v1` a Spring Boot en `http://127.0.0.1:8080`. Para otro puerto, definir `RITUNEX_API_TARGET` en `.env.local` y reiniciar Vite. Mantener los servicios en loopback.
 
-Para iniciar sesión, levantar el backend con Java 21, una instancia MySQL 8.4 de desarrollo aislada, Flyway y usuarios ficticios con membresías activas. En HTTP local, configurar la cookie Secure según el perfil de desarrollo. Mantener la configuración de producción y sus cookies fuera de la demo. Si el backend no está disponible, la pantalla de acceso puede revisarse y las pruebas de componentes usan respuestas simuladas.
+Para iniciar sesión, levantar el backend con Java 21, una instancia MySQL 8.4 de desarrollo aislada, Flyway y usuarios ficticios con membresías activas. En HTTP local, configurar la cookie Secure según el perfil de desarrollo. Mantener la configuración de producción y sus cookies fuera de la demo. La consola de reportes requiere el esquema de MySQL administrado por Flyway. H2 generado por Hibernate sirve para las pruebas que lo declaran y puede autenticar en una demo, pero carece de columnas y relaciones que los reportes consultan de forma nativa. En local, apuntar Vite a Spring conectado a una base MySQL desechable con Flyway activo y Hibernate en `validate`.
 
 ## Verificación
 
@@ -13,3 +13,9 @@ Para iniciar sesión, levantar el backend con Java 21, una instancia MySQL 8.4 d
 El logotipo de acceso se conserva byte por byte a partir del SVG original «Conexión que impulsa». El favicon reutiliza el trazado exacto de su símbolo dentro de un recorte cuadrado. Los iconos de controles proceden de Lucide y Manrope se sirve con la aplicación.
 
 `src/api/http.ts` adjunta el CSRF a las operaciones de escritura y exige un slug para solicitudes de gimnasio. Las consultas privadas incorporan el slug en sus claves y se descartan al cambiar de gimnasio. Los conflictos de contexto requieren confirmación manual. El backend sigue validando permisos en cada operación.
+
+## Auditoría de integración del PR 12
+
+La demo H2 anterior arrancaba con Flyway desactivado y DDL generado por Hibernate. El dashboard consulta, entre otros, `suscripcion.importe_contratado` de V7 y el alcance por gimnasio de la tabla de inscripciones. Ese esquema parcial causaba el HTTP 500. La prueba de aceptación se ejecutó con MySQL Community 8.4.13 portable en loopback, una base vacía migrada hasta V10 y Hibernate en validación. Localmente se usó Vite en el puerto 5174 y Spring en el 8092 para mantener separada la demo anterior.
+
+El dashboard devolvió HTTP 200 a la misma identidad como propietario y administrador en dos gimnasios ficticios. Un socio creado mediante la API en el primer gimnasio se contabilizó allí y el segundo devolvió cero. Una lectura con el contexto anterior produjo 409. Un POST sin CSRF, los reportes para entrenador y socio, la selección ajena de un socio y la selección por un SUPER_ADMIN sin membresía devolvieron 403. Los indicadores procedían de filas persistidas en MySQL.

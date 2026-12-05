@@ -130,6 +130,10 @@ function SessionLayout() {
 function SessionEnded() {
   const navigate = useNavigate()
   const client = useQueryClient()
+  useEffect(() => {
+    resetCsrf()
+    client.removeQueries({ queryKey: ['gym'] })
+  }, [client])
   return <main className="workspace">
     <h1>La sesión terminó</h1>
     <button className="primary" onClick={async () => {
@@ -175,7 +179,12 @@ function GymPicker() {
 function GymWorkspace() {
   const { slug } = useParams()
   const confirmed = useQuery({ queryKey: [...authKeys.active, slug], queryFn: ({ signal }) => activeGym(signal) })
-  if (confirmed.isFetching && !confirmed.data) return <p role="status">Confirmando gimnasio…</p>
+  const gymMismatch = confirmed.isSuccess && confirmed.data?.slug !== slug
+  const client = useQueryClient()
+  useEffect(() => {
+    if (gymMismatch) client.removeQueries({ queryKey: ['gym'] })
+  }, [client, gymMismatch])
+  if (confirmed.isFetching && !confirmed.isFetchedAfterMount) return <p role="status">Confirmando gimnasio…</p>
   if (confirmed.error instanceof ApiError && confirmed.error.status === 401) return <SessionEnded />
   if (confirmed.isError) return <Notice>No pudimos confirmar el gimnasio.</Notice>
   if (!confirmed.data || confirmed.data.slug !== slug) {
@@ -225,7 +234,7 @@ function GymHome({ gym }: { gym: Gym }) {
     {dashboard.isPending && management && <p role="status">Cargando indicadores…</p>}
     {dashboard.isError && <Notice>{status === 409 ? 'El gimnasio activo cambió. Confirma la selección de nuevo.'
       : status === 403 ? 'El acceso cambió. Comprueba tus membresías.' : 'No pudimos cargar los indicadores.'}</Notice>}
-    {dashboard.data && !dashboard.isError && <dl className="gym-grid">
+    {management && dashboard.data && !dashboard.isError && <dl className="gym-grid">
       <div className="metric"><Users size={20} /><dt>Socios activos</dt><dd>{dashboard.data.sociosActivos}</dd></div>
       <div className="metric"><Dumbbell size={20} /><dt>Entrenadores activos</dt><dd>{dashboard.data.entrenadoresActivos}</dd></div>
       <div className="metric"><CalendarDays size={20} /><dt>Clases</dt><dd>{dashboard.data.clases}</dd></div>

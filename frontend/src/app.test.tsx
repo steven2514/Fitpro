@@ -52,3 +52,24 @@ it('rechecks the active gym and hides the scoped view on a context conflict', as
   expect(new Headers(reports[0]?.[1]?.headers).get('X-Fortiva-Tenant')).toBe('norte')
   expect(screen.queryByText('Socios activos')).toBeNull()
 })
+
+
+it('does not render cached management metrics for a member', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const member = { id: 1, slug: 'norte', role: 'MEMBER', timeZone: 'America/Bogota' }
+  const fetchMock = vi.fn<typeof fetch>(async path => Response.json(
+    path === '/api/v1/auth/gyms' ? [member] : member,
+  ))
+  vi.stubGlobal('fetch', fetchMock)
+  const client = new QueryClient()
+  client.setQueryData(['gym', 'norte', 'dashboard'], {
+    sociosActivos: 123, entrenadoresActivos: 45, clases: 6,
+  })
+  render(<QueryClientProvider client={client}>
+    <MemoryRouter initialEntries={['/app/g/norte']}><App /></MemoryRouter>
+  </QueryClientProvider>)
+
+  expect(await screen.findByRole('heading', { name: 'norte' })).toBeTruthy()
+  expect(screen.queryByText('Socios activos')).toBeNull()
+  expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain('/api/v1/reports/dashboard')
+})
