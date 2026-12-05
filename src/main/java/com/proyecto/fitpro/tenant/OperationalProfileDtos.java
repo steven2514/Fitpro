@@ -33,7 +33,8 @@ final class OperationalProfileDtos {
     ) {}
 
     record ClientProfile(int id, long identityId, String email, String nombre, String apellido,
-                         String documento, String telefono, String direccion, LocalDate fechaRegistro) {}
+                         String documento, String telefono, String direccion, LocalDate fechaRegistro,
+                         TenantMembership.Status estadoMembresia) {}
 
     record TrainerProfile(int id, long identityId, String email, String nombre, String especialidad,
                           String horario, String telefono) {}

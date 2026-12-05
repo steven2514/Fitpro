@@ -19,6 +19,7 @@ class OperationalProfileStore {
 
     private static final String CLIENT = """
         FROM cliente p JOIN global_identity i ON i.id = p.global_identity_id
+        JOIN tenant_membership m ON m.tenant_id = p.tenant_id AND m.identity_id = p.global_identity_id
         WHERE p.tenant_id = :tenant
         """;
     private static final String TRAINER = """
@@ -26,7 +27,7 @@ class OperationalProfileStore {
         WHERE p.tenant_id = :tenant
         """;
     private static final String CLIENT_FIELDS = """
-        SELECT p.idCliente, i.id, i.email, p.nombre, p.apellido, p.documento, p.telefono, p.direccion, p.fecha_registro
+        SELECT p.idCliente, i.id, i.email, p.nombre, p.apellido, p.documento, p.telefono, p.direccion, p.fecha_registro, m.status
         """;
     private static final String TRAINER_FIELDS = """
         SELECT p.idEntrenador, i.id, i.email, p.nombre, p.especialidad, p.horario, p.telefono
@@ -43,7 +44,7 @@ class OperationalProfileStore {
 
     private static final RowMapper<ClientProfile> CLIENT_ROW = (rs, index) -> new ClientProfile(
         rs.getInt(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-        rs.getString(7), rs.getString(8), rs.getObject(9, LocalDate.class)
+        rs.getString(7), rs.getString(8), rs.getObject(9, LocalDate.class), TenantMembership.Status.valueOf(rs.getString(10))
     );
     private static final RowMapper<TrainerProfile> TRAINER_ROW = (rs, index) -> new TrainerProfile(
         rs.getInt(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)
@@ -55,12 +56,16 @@ class OperationalProfileStore {
         this.jdbc = jdbc;
     }
 
-    ResultPage<ClientProfile> clients(long tenant, String query, int page, int size) {
-        return page(CLIENT, CLIENT_FIELDS, CLIENT_SEARCH, "p.idCliente", CLIENT_ROW, tenant, query, page, size);
+    ResultPage<ClientProfile> clients(long tenant, String query, TenantMembership.Status status, int page, int size) {
+        String from = status == null ? CLIENT : CLIENT + " AND m.status = :membershipStatus";
+        var params = new MapSqlParameterSource("tenant", tenant)
+            .addValue("membershipStatus", status == null ? null : status.name());
+        return page(from, CLIENT_FIELDS, CLIENT_SEARCH, "p.idCliente", CLIENT_ROW, params, query, page, size);
     }
 
     ResultPage<TrainerProfile> trainers(long tenant, String query, int page, int size) {
-        return page(TRAINER, TRAINER_FIELDS, TRAINER_SEARCH, "p.idEntrenador", TRAINER_ROW, tenant, query, page, size);
+        return page(TRAINER, TRAINER_FIELDS, TRAINER_SEARCH, "p.idEntrenador", TRAINER_ROW,
+            new MapSqlParameterSource("tenant", tenant), query, page, size);
     }
 
     ClientProfile client(long tenant, int id, Long viewer) {
@@ -124,9 +129,9 @@ class OperationalProfileStore {
     }
 
     private <T> ResultPage<T> page(String from, String fields, String search, String order, RowMapper<T> mapper,
-                                   long tenant, String query, int page, int size) {
+                                   MapSqlParameterSource params, String query, int page, int size) {
         String condition = query.isEmpty() ? from : from + search;
-        var params = new MapSqlParameterSource("tenant", tenant).addValue("q", query)
+        params.addValue("q", query)
             .addValue("limit", size).addValue("offset", (long) page * size);
         long total = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) " + condition, params, Long.class));
         var items = jdbc.query(fields + condition + " ORDER BY " + order + " LIMIT :limit OFFSET :offset", params, mapper);

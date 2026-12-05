@@ -46,8 +46,8 @@ class TenantInvitations {
             INSERT INTO tenant_invitation (token_hash, tenant_id, issued_by, email, role, expires_at)
             VALUES (?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 24 HOUR))
             """, AuthToken.hash(token), gym.id(), issuer, targetEmail, role.name());
-        mail.afterCommit(targetEmail, "Fortiva · Invitación a un gimnasio",
-            "Introduce este código de un solo uso en Fortiva para aceptar la invitación a " + gym.slug()
+        mail.afterCommit(targetEmail, "RITUNEX · Invitación a un gimnasio",
+            "Introduce este código de un solo uso en la opción «Tengo un código de invitación» de RITUNEX para aceptar la invitación a " + gym.slug()
                 + ". Caduca en 24 horas.\n\n" + token);
     }
 

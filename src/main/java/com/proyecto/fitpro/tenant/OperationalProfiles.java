@@ -23,9 +23,9 @@ class OperationalProfiles {
         this.store = store;
     }
 
-    public ResultPage<ClientProfile> clients(String slug, String query, int page, int size) {
+    public ResultPage<ClientProfile> clients(String slug, String query, TenantMembership.Status status, int page, int size) {
         var gym = requireManager(resolver.resolve(slug));
-        return store.clients(gym.id(), search(query, page, size), page, size);
+        return store.clients(gym.id(), search(query, page, size), status, page, size);
     }
 
     public ResultPage<TrainerProfile> trainers(String slug, String query, int page, int size) {

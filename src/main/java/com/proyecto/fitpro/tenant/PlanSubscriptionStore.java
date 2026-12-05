@@ -83,8 +83,11 @@ class PlanSubscriptionStore {
         jdbc.update("UPDATE plan_suscripcion SET activo = FALSE WHERE tenant_id = :tenant AND idPlan = :id", key(tenant, id));
     }
 
-    ResultPage<SubscriptionView> subscriptions(long tenant, Integer client, LocalDate today, int page, int size) {
-        return page(SUBSCRIPTION_FIELDS, SUBSCRIPTIONS, " ORDER BY s.idSuscripcion DESC ", SUBSCRIPTION_ROW,
+    ResultPage<SubscriptionView> subscriptions(long tenant, Integer client, LocalDate today, boolean currentOnly, int page, int size) {
+        String from = currentOnly
+            ? SUBSCRIPTIONS + " AND s.estado = 'ACTIVA' AND s.fecha_inicio <= :today AND s.fecha_fin > :today"
+            : SUBSCRIPTIONS;
+        return page(SUBSCRIPTION_FIELDS, from, " ORDER BY s.idSuscripcion DESC ", SUBSCRIPTION_ROW,
             subscriptionScope(tenant, client, today), page, size);
     }
 
