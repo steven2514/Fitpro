@@ -130,7 +130,7 @@ class OperationalProfileStore {
 
     private <T> ResultPage<T> page(String from, String fields, String search, String order, RowMapper<T> mapper,
                                    MapSqlParameterSource params, String query, int page, int size) {
-        String condition = query.isEmpty() ? from : from + search;
+        String condition = query.isEmpty() ? from : from + "\n" + search;
         params.addValue("q", query)
             .addValue("limit", size).addValue("offset", (long) page * size);
         long total = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) " + condition, params, Long.class));
