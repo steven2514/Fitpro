@@ -75,7 +75,7 @@ it('does not render cached management metrics for a member', async () => {
 })
 
 
-it('shows operational metrics and sends the selected period to MySQL’s report API', async () => {
+it('shows operational metrics and sends the selected period to the report API', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   const gym = { id: 1, slug: 'norte', role: 'GYM_OWNER', timeZone: 'America/Bogota' }
   const data = {
@@ -88,6 +88,9 @@ it('shows operational metrics and sends the selected period to MySQL’s report 
   const fetchMock = vi.fn<typeof fetch>(async path => {
     if (path === '/api/v1/auth/gyms') return Response.json([gym])
     if (path === '/api/v1/auth/gym') return Response.json(gym)
+    if (String(path).includes('/reports/growth')) return Response.json({ meses: [{ mes: '2026-12', sociosRegistrados: 9 }] })
+    if (String(path).includes('/reports/plans')) return Response.json({ total: 1, items: [{ planId: 1, plan: 'Plan mensual', suscripcionesVigentes: 8 }] })
+    if (String(path).includes('/reports/classes')) return Response.json({ total: 0, items: [] })
     const params = new URL(String(path), 'http://localhost').searchParams
     return Response.json(params.has('desde') ? {
       ...data, importeContratadoCop: 0,
@@ -101,6 +104,16 @@ it('shows operational metrics and sends the selected period to MySQL’s report 
 
   expect(await screen.findByText('Suscripciones vigentes')).toBeTruthy()
   expect(screen.getByText('60 %')).toBeTruthy()
+  expect(await screen.findByText('Plan mensual')).toBeTruthy()
+  const menu = screen.getByRole('button', { name: 'Menú del gimnasio' })
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(menu)
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('link', { name: 'Seleccionar gimnasio' })).toBeTruthy()
+  expect(screen.getByText('No hay clases en esta página.')).toBeTruthy()
+  for (const [path, init] of fetchMock.mock.calls.filter(([url]) => String(url).includes('/reports/'))) {
+    expect(new Headers(init?.headers).get('X-Fortiva-Tenant'), String(path)).toBe('norte')
+  }
   fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-05' } })
   fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-05' } })
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
@@ -111,4 +124,29 @@ it('shows operational metrics and sends the selected period to MySQL’s report 
     expect(scoped).toBeDefined()
     expect(new Headers(scoped?.[1]?.headers).get('X-Fortiva-Tenant')).toBe('norte')
   })
+})
+
+it('requests a recovery code and replaces the password with CSRF', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ headerName: 'X-CSRF-TOKEN', token: 'demo-csrf' }))
+    .mockResolvedValueOnce(new Response(null, { status: 202 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+  render(<QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter initialEntries={['/app/acceso']}><App /></MemoryRouter>
+  </QueryClientProvider>)
+  fireEvent.click(screen.getByRole('link', { name: '¿Olvidaste tu contraseña?' }))
+  fireEvent.change(screen.getByLabelText('Correo electrónico'), { target: { value: 'prueba@example.test' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Solicitar código' }))
+  const tokenInput = await screen.findByLabelText('Código de recuperación')
+  fireEvent.change(tokenInput, { target: { value: 'a'.repeat(43) } })
+  fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'Clave ficticia de prueba' } })
+  fireEvent.change(screen.getByLabelText('Confirma la contraseña'), { target: { value: 'Clave ficticia de prueba' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar contraseña' }))
+  expect(await screen.findByText('Ya puedes iniciar sesión con tu nueva contraseña.')).toBeTruthy()
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/v1/auth/csrf', '/api/v1/auth/password/forgot', '/api/v1/auth/password/reset',
+  ])
+  expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('X-CSRF-TOKEN')).toBe('demo-csrf')
 })

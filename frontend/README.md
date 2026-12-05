@@ -23,3 +23,7 @@ El dashboard devolvió HTTP 200 a la misma identidad como propietario y administ
 ## Dashboard de gestión
 
 La primera vista operativa muestra el corte en la zona horaria del gimnasio, socios y entrenadores activos, suscripciones vigentes, vencimientos en cinco días, ocupación e importe contratado en COP. El periodo afecta al importe contratado. La fecha final de la interfaz es inclusiva y se convierte en el límite exclusivo de la API. El resumen se carga únicamente para propietarios y administradores con una membresía activa.
+
+El dashboard añade altas mensuales, suscripciones vigentes por plan y ocupación por clase. Usa los tres endpoints de reportes con el gimnasio confirmado. Altas e importes contratados reciben el periodo seleccionado. Planes y clases se paginan de seis en seis. Los estados de carga, error y página vacía conservan mensajes propios.
+
+La recuperación se abre en `/app/recuperar`. Solicita un código por correo y permite canjearlo con una contraseña nueva. Para ensayarla en loopback, configurar Spring Boot con `spring.mail.host` y `spring.mail.port` de un buzón SMTP local de captura. Usar sólo una identidad ficticia. Los códigos se introducen en el formulario y no forman parte de la URL.

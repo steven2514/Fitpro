@@ -57,12 +57,13 @@ async function request<T>(path: string, options: RequestOptions, tenant?: string
   }
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   const response = await fetchResponse(path, { method, headers, signal, body: JSON.stringify(body) })
-  return response.status === 204 || response.headers.get('content-length') === '0'
+  return response.status === 204 || response.headers.get('content-length') === '0' || (response.status === 202 && !response.headers.get('content-type'))
     ? undefined as T
     : response.json()
 }
 
 type AuthPath = '/auth/login' | '/auth/logout' | '/auth/gyms' | '/auth/gym'
+  | '/auth/password/forgot' | '/auth/password/reset'
 type TenantPath =
   | '/auth/invitations'
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}`

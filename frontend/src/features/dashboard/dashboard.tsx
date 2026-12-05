@@ -60,7 +60,7 @@ export function DashboardPeriod({ data, apply, reset }: {
   }
 
   return <section aria-labelledby="period-title">
-    <h2 id="period-title">Periodo del importe contratado</h2>
+    <h2 id="period-title">Periodo de altas e importe contratado</h2>
     <form className="report-filters" onSubmit={submit}>
       <div><label htmlFor="report-from">Desde</label>
         <input id="report-from" name="desde" type="date" required min="1000-01-01"
