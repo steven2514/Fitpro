@@ -19,3 +19,7 @@ El logotipo de acceso se conserva byte por byte a partir del SVG original «Cone
 La demo H2 anterior arrancaba con Flyway desactivado y DDL generado por Hibernate. El dashboard consulta, entre otros, `suscripcion.importe_contratado` de V7 y el alcance por gimnasio de la tabla de inscripciones. Ese esquema parcial causaba el HTTP 500. La prueba de aceptación se ejecutó con MySQL Community 8.4.13 portable en loopback, una base vacía migrada hasta V10 y Hibernate en validación. Localmente se usó Vite en el puerto 5174 y Spring en el 8092 para mantener separada la demo anterior.
 
 El dashboard devolvió HTTP 200 a la misma identidad como propietario y administrador en dos gimnasios ficticios. Un socio creado mediante la API en el primer gimnasio se contabilizó allí y el segundo devolvió cero. Una lectura con el contexto anterior produjo 409. Un POST sin CSRF, los reportes para entrenador y socio, la selección ajena de un socio y la selección por un SUPER_ADMIN sin membresía devolvieron 403. Los indicadores procedían de filas persistidas en MySQL.
+
+## Dashboard de gestión
+
+La primera vista operativa muestra el corte en la zona horaria del gimnasio, socios y entrenadores activos, suscripciones vigentes, vencimientos en cinco días, ocupación e importe contratado en COP. El periodo afecta al importe contratado. La fecha final de la interfaz es inclusiva y se convierte en el límite exclusivo de la API. El resumen se carga únicamente para propietarios y administradores con una membresía activa.

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, LogOut, Moon, Sun, Eye, EyeOff, Users, Dumbbell, CalendarDays } from 'lucide-react'
+import { Building2, LogOut, Moon, Sun, Eye, EyeOff } from 'lucide-react'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
+import { DashboardMetrics, DashboardPeriod, type DashboardData, type Period } from './features/dashboard/dashboard'
 
 function ThemeToggle() {
   const [theme, setTheme] = useState(() =>
@@ -193,19 +194,21 @@ function GymWorkspace() {
   return <GymHome key={confirmed.data.slug} gym={confirmed.data} />
 }
 
-interface Dashboard {
-  sociosActivos: number
-  entrenadoresActivos: number
-  clases: number
-}
+
 
 function GymHome({ gym }: { gym: Gym }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const management = gym.role === 'GYM_OWNER' || gym.role === 'GYM_ADMIN'
+  const [period, setPeriod] = useState<Period>()
+  const dashboardKey = gymKeys.dashboard(gym.slug)
   const dashboard = useQuery({
-    queryKey: gymKeys.dashboard(gym.slug),
-    queryFn: ({ signal }) => tenantRequest<Dashboard>(gym.slug, '/reports/dashboard', { signal }),
+    queryKey: period ? [...dashboardKey, period] : dashboardKey,
+    queryFn: ({ signal }) => {
+      const params = period ? new URLSearchParams({ desde: period.desde, hasta: period.hastaExclusivo }) : null
+      const path = params ? `/reports/dashboard?${params}` as const : '/reports/dashboard'
+      return tenantRequest<DashboardData>(gym.slug, path, { signal })
+    },
     enabled: management,
   })
 
@@ -234,11 +237,13 @@ function GymHome({ gym }: { gym: Gym }) {
     {dashboard.isPending && management && <p role="status">Cargando indicadores…</p>}
     {dashboard.isError && <Notice>{status === 409 ? 'El gimnasio activo cambió. Confirma la selección de nuevo.'
       : status === 403 ? 'El acceso cambió. Comprueba tus membresías.' : 'No pudimos cargar los indicadores.'}</Notice>}
-    {management && dashboard.data && !dashboard.isError && <dl className="gym-grid">
-      <div className="metric"><Users size={20} /><dt>Socios activos</dt><dd>{dashboard.data.sociosActivos}</dd></div>
-      <div className="metric"><Dumbbell size={20} /><dt>Entrenadores activos</dt><dd>{dashboard.data.entrenadoresActivos}</dd></div>
-      <div className="metric"><CalendarDays size={20} /><dt>Clases</dt><dd>{dashboard.data.clases}</dd></div>
-    </dl>}
+    {management && dashboard.data && !dashboard.isError && <>
+      <DashboardMetrics data={dashboard.data} />
+      <DashboardPeriod key={dashboard.data.periodo.desde + '/' + dashboard.data.periodo.hastaExclusivo}
+        data={dashboard.data} apply={setPeriod} reset={() => setPeriod(undefined)} />
+    </>}
+    {dashboard.isError && dashboard.error instanceof ApiError && dashboard.error.status === 400 &&
+      <button className="secondary" onClick={() => setPeriod(undefined)}>Restablecer periodo</button>}
   </section>
 }
 

@@ -98,3 +98,15 @@ form > input { margin-bottom: 1.2rem; }
   .brand-lockup { max-width: 23rem; }
   .access-main { padding-top: 4rem; }
 }
+
+.workspace h2 { font-size: 1.2rem; margin: 1.75rem 0 .8rem; }
+.report-date { color: var(--muted); margin: 1rem 0; }
+.metric dd.metric-note { font-size: .875rem; color: var(--muted); font-weight: 600; }
+.report-total { width: fit-content; font-size: 1.5rem; font-weight: 800; margin: 0; }
+.report-total small { font-size: .85rem; color: var(--muted); }
+.report-filters { display: flex; flex-flow: row wrap; gap: .75rem; align-items: end; }
+.report-filters label { display: block; }
+.report-filters .primary { margin-top: 0; }
+@media (max-width: 36rem) {
+  .report-filters > div { flex: 1 1 100%; }
+}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from './app'
@@ -72,4 +72,43 @@ it('does not render cached management metrics for a member', async () => {
   expect(await screen.findByRole('heading', { name: 'norte' })).toBeTruthy()
   expect(screen.queryByText('Socios activos')).toBeNull()
   expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain('/api/v1/reports/dashboard')
+})
+
+
+it('shows operational metrics and sends the selected period to MySQL’s report API', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const gym = { id: 1, slug: 'norte', role: 'GYM_OWNER', timeZone: 'America/Bogota' }
+  const data = {
+    fechaLocal: '2026-12-05', zonaHoraria: 'America/Bogota',
+    periodo: { desde: '2026-06-05', hastaExclusivo: '2026-12-06' },
+    sociosActivos: 11, entrenadoresActivos: 2, suscripcionesVigentes: 8,
+    vencimientosProximos: 2, clases: 3, inscritos: 12, capacidad: 20,
+    ocupacionPorcentaje: 60, importeContratadoCop: 240000,
+  }
+  const fetchMock = vi.fn<typeof fetch>(async path => {
+    if (path === '/api/v1/auth/gyms') return Response.json([gym])
+    if (path === '/api/v1/auth/gym') return Response.json(gym)
+    const params = new URL(String(path), 'http://localhost').searchParams
+    return Response.json(params.has('desde') ? {
+      ...data, importeContratadoCop: 0,
+      periodo: { desde: params.get('desde'), hastaExclusivo: params.get('hasta') },
+    } : data)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(<QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter initialEntries={['/app/g/norte']}><App /></MemoryRouter>
+  </QueryClientProvider>)
+
+  expect(await screen.findByText('Suscripciones vigentes')).toBeTruthy()
+  expect(screen.getByText('60 %')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-05' } })
+  fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-05' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+  await waitFor(() => {
+    const scoped = fetchMock.mock.calls.find(([path]) =>
+      path === '/api/v1/reports/dashboard?desde=2026-12-05&hasta=2026-12-06',
+    )
+    expect(scoped).toBeDefined()
+    expect(new Headers(scoped?.[1]?.headers).get('X-Fortiva-Tenant')).toBe('norte')
+  })
 })
