@@ -1,0 +1,247 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, LogOut, Moon, Sun, Eye, EyeOff, Users, Dumbbell, CalendarDays } from 'lucide-react'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
+import { ApiError, resetCsrf, tenantRequest } from './api/http'
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem('ritunex-theme') === 'dark' ||
+    (localStorage.getItem('ritunex-theme') !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+      ? 'dark' : 'light',
+  )
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+
+  function toggle() {
+    const next = theme === 'light' ? 'dark' : 'light'
+    localStorage.setItem('ritunex-theme', next)
+    setTheme(next)
+  }
+
+  return <button type="button" className="icon-button" onClick={toggle}
+    aria-label={theme === 'dark' ? 'Activar modo claro' : 'Activar modo oscuro'}>
+    {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
+  </button>
+}
+
+function PublicLayout() {
+  return <div className="access-layout">
+    <aside className="brand-panel">
+      <div className="brand-lockup">
+        <img src="/brand/ritunex-logo-4-dark.svg" alt="RITUNEX" width="700" height="220" />
+        <p>Your gym. Connected.</p>
+      </div>
+    </aside>
+    <main className="access-main"><div className="access-actions"><ThemeToggle /></div><Outlet /></main>
+  </div>
+}
+
+function Notice({ children }: { children: string }) {
+  return <p className="notice" role="alert">{children}</p>
+}
+
+function Access() {
+  const [visible, setVisible] = useState(false)
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const signIn = useMutation({
+    mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
+    onSuccess: async () => {
+      await client.cancelQueries()
+      client.clear()
+      navigate('/app/gimnasios', { replace: true })
+    },
+    onError: error => {
+      if (error instanceof ApiError && error.status === 403) resetCsrf()
+    },
+  })
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    signIn.mutate({ email: String(form.get('email')).trim(), password: String(form.get('password')) })
+  }
+
+  const problem = signIn.error instanceof ApiError ? signIn.error.status : undefined
+  return <section className="access-form">
+    <h1>Inicia sesión</h1>
+    <form onSubmit={submit}>
+      <label htmlFor="email">Correo electrónico</label>
+      <input id="email" name="email" type="email" placeholder="nombre@ejemplo.com" autoComplete="username"
+        required maxLength={254} />
+      <label htmlFor="password">Contraseña</label>
+      <div className="password-input">
+        <input id="password" name="password" type={visible ? 'text' : 'password'}
+          autoComplete="current-password" required maxLength={72} />
+        <button type="button" className="icon-button" onClick={() => setVisible(!visible)}
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
+          {visible ? <EyeOff size={20} /> : <Eye size={20} />}
+        </button>
+      </div>
+      {signIn.isError && <Notice>{problem === 401 ? 'Revisa el correo y la contraseña.'
+        : problem === 403 ? 'La sesión de acceso cambió. Vuelve a intentarlo.'
+        : problem === 429 ? 'Demasiados intentos. Inténtalo más tarde.'
+        : 'No pudimos iniciar sesión. Inténtalo de nuevo.'}</Notice>}
+      <button className="primary" disabled={signIn.isPending}>
+        {signIn.isPending ? 'Iniciando sesión…' : 'Entrar'}
+      </button>
+    </form>
+  </section>
+}
+
+function SessionLayout() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const session = useQuery({ queryKey: authKeys.gyms, queryFn: ({ signal }) => gyms(signal) })
+  const signOut = useMutation({
+    mutationFn: logout,
+    onSuccess: async () => {
+      await client.cancelQueries()
+      client.clear()
+      navigate('/app/acceso', { replace: true })
+    },
+  })
+  if (session.error instanceof ApiError && session.error.status === 401) {
+    return <SessionEnded />
+  }
+
+  return <div className="session-layout">
+    <header className="app-header">
+      <img src="/brand/ritunex-logo-4-dark.svg" alt="RITUNEX" width="700" height="220" />
+      <div>
+        <ThemeToggle />
+        {session.isSuccess && <button className="icon-button" type="button" aria-label="Cerrar sesión"
+          disabled={signOut.isPending} onClick={() => signOut.mutate()}><LogOut size={20} /></button>}
+      </div>
+    </header>
+    <main className="workspace">
+      {(signOut.isError && <Notice>No pudimos cerrar la sesión. Inténtalo de nuevo.</Notice>)}
+      {session.isPending ? <p role="status">Comprobando sesión…</p>
+        : session.isError ? <Notice>No pudimos comprobar la sesión.</Notice>
+        : <Outlet />}
+    </main>
+  </div>
+}
+
+function SessionEnded() {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  return <main className="workspace">
+    <h1>La sesión terminó</h1>
+    <button className="primary" onClick={async () => {
+      resetCsrf()
+      await client.cancelQueries()
+      client.clear()
+      navigate('/app/acceso', { replace: true })
+    }}>Volver al acceso</button>
+  </main>
+}
+
+function GymPicker() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const memberships = useQuery({ queryKey: authKeys.gyms, queryFn: ({ signal }) => gyms(signal), enabled: false })
+  const selection = useMutation({
+    mutationFn: selectGym,
+    onMutate: async () => {
+      await client.cancelQueries({ queryKey: ['gym'] })
+      await client.cancelQueries({ queryKey: authKeys.active })
+      client.removeQueries({ queryKey: ['gym'] })
+      client.removeQueries({ queryKey: authKeys.active })
+    },
+    onSuccess: gym => navigate(`/app/g/${encodeURIComponent(gym.slug)}`),
+    onError: () => client.invalidateQueries({ queryKey: authKeys.gyms }),
+  })
+  return <section>
+    <h1>Selecciona un gimnasio</h1>
+    {location.state?.gymChanged === true && <Notice>El gimnasio activo cambió. Confirma con cuál quieres continuar.</Notice>}
+    {selection.isError && <Notice>No pudimos activar ese gimnasio. Comprueba que aún tienes acceso.</Notice>}
+    {memberships.data?.length === 0 && <p>No tienes membresías activas.</p>}
+    <div className="gym-grid">
+      {memberships.data?.map(gym => <button key={gym.id} className="gym-card" disabled={selection.isPending}
+        onClick={() => selection.mutate(gym.slug)}>
+        <Building2 size={22} />
+        <span><strong>{gym.slug}</strong><small>{roles[gym.role]}</small></span>
+      </button>)}
+    </div>
+  </section>
+}
+
+function GymWorkspace() {
+  const { slug } = useParams()
+  const confirmed = useQuery({ queryKey: [...authKeys.active, slug], queryFn: ({ signal }) => activeGym(signal) })
+  if (confirmed.isFetching && !confirmed.data) return <p role="status">Confirmando gimnasio…</p>
+  if (confirmed.error instanceof ApiError && confirmed.error.status === 401) return <SessionEnded />
+  if (confirmed.isError) return <Notice>No pudimos confirmar el gimnasio.</Notice>
+  if (!confirmed.data || confirmed.data.slug !== slug) {
+    return <Navigate to="/app/gimnasios" replace state={{ gymChanged: true }} />
+  }
+  return <GymHome key={confirmed.data.slug} gym={confirmed.data} />
+}
+
+interface Dashboard {
+  sociosActivos: number
+  entrenadoresActivos: number
+  clases: number
+}
+
+function GymHome({ gym }: { gym: Gym }) {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const management = gym.role === 'GYM_OWNER' || gym.role === 'GYM_ADMIN'
+  const dashboard = useQuery({
+    queryKey: gymKeys.dashboard(gym.slug),
+    queryFn: ({ signal }) => tenantRequest<Dashboard>(gym.slug, '/reports/dashboard', { signal }),
+    enabled: management,
+  })
+
+  const status = dashboard.error instanceof ApiError ? dashboard.error.status : undefined
+
+  useEffect(() => {
+    if (status !== 409 && status !== 403) return
+    const controller = new AbortController()
+    void activeGym(controller.signal).then(current => {
+      if (controller.signal.aborted || (current?.slug === gym.slug && current.role === gym.role)) return
+      client.removeQueries({ queryKey: ['gym'] })
+      client.removeQueries({ queryKey: authKeys.active })
+      navigate('/app/gimnasios', { replace: true, state: { gymChanged: true } })
+      void client.invalidateQueries({ queryKey: authKeys.gyms })
+    }).catch(() => {
+      // The current error stays visible until the user chooses another gym or retries.
+    })
+    return () => controller.abort()
+  }, [client, gym.role, gym.slug, navigate, status])
+  if (status === 401) return <SessionEnded />
+  return <section>
+    <div className="workspace-heading">
+      <div><p>{roles[gym.role]}</p><h1>{gym.slug}</h1></div>
+      <button className="secondary" onClick={() => navigate('/app/gimnasios')}>Cambiar gimnasio</button>
+    </div>
+    {dashboard.isPending && management && <p role="status">Cargando indicadores…</p>}
+    {dashboard.isError && <Notice>{status === 409 ? 'El gimnasio activo cambió. Confirma la selección de nuevo.'
+      : status === 403 ? 'El acceso cambió. Comprueba tus membresías.' : 'No pudimos cargar los indicadores.'}</Notice>}
+    {dashboard.data && !dashboard.isError && <dl className="gym-grid">
+      <div className="metric"><Users size={20} /><dt>Socios activos</dt><dd>{dashboard.data.sociosActivos}</dd></div>
+      <div className="metric"><Dumbbell size={20} /><dt>Entrenadores activos</dt><dd>{dashboard.data.entrenadoresActivos}</dd></div>
+      <div className="metric"><CalendarDays size={20} /><dt>Clases</dt><dd>{dashboard.data.clases}</dd></div>
+    </dl>}
+  </section>
+}
+
+export function App() {
+  return <Routes>
+    <Route element={<PublicLayout />}>
+      <Route path="/app/acceso" element={<Access />} />
+    </Route>
+    <Route element={<SessionLayout />}>
+      <Route path="/app/gimnasios" element={<GymPicker />} />
+      <Route path="/app/g/:slug" element={<GymWorkspace />} />
+    </Route>
+    <Route path="*" element={<Navigate to="/app/acceso" replace />} />
+  </Routes>
+}

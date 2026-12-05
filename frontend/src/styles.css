@@ -1,0 +1,100 @@
+:root {
+  font-family: 'Manrope Variable', Manrope, sans-serif;
+  color-scheme: light dark;
+  --brand-ink: #101820;
+  --brand-lime: #C8F45D;
+  --brand-green: #087F69;
+  --brand-white: #FFFFFF;
+  --background: #f4f7f4;
+  --surface: var(--brand-white);
+  --ink: var(--brand-ink);
+  --muted: #4b625d;
+  --outline: #9aada7;
+  --accent: #086c5b;
+  --accent-ink: var(--brand-white);
+  --error: #8b2636;
+  --error-background: #fff1f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --background: #111a22;
+    --surface: #19252d;
+    --ink: #f4f8f5;
+    --muted: #aec3bd;
+    --outline: #66827d;
+    --accent: var(--brand-lime);
+    --accent-ink: var(--brand-ink);
+    --error: #ffc1ca;
+    --error-background: #3b222e;
+  }
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --background: #111a22;
+  --surface: #19252d;
+  --ink: #f4f8f5;
+  --muted: #aec3bd;
+  --outline: #66827d;
+  --accent: var(--brand-lime);
+  --accent-ink: var(--brand-ink);
+  --error: #ffc1ca;
+  --error-background: #3b222e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: var(--background); }
+button, input { font: inherit; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { opacity: .65; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1 { margin: 0 0 1.75rem; font-size: clamp(1.85rem, 3vw, 2.75rem); line-height: 1.15; letter-spacing: -.04em; }
+.access-layout { min-height: 100svh; display: grid; grid-template-columns: 1.08fr 1fr; }
+.brand-panel {
+  display: grid; place-items: center; padding: 3rem 1.5rem;
+  background: var(--brand-ink); color: var(--brand-white);
+}
+.brand-lockup { width: min(100%, 37rem); text-align: center; }
+.brand-lockup img { display: block; width: 100%; height: auto; }
+.brand-lockup p { margin: -.25rem 0 0; font-size: clamp(1rem, 2vw, 1.375rem); letter-spacing: .025em; }
+.access-main { display: grid; place-items: center; position: relative; padding: 5rem 1.5rem 3rem; }
+.access-actions { position: absolute; right: 1.25rem; top: 1.25rem; }
+.access-form { width: min(100%, 28rem); padding: clamp(1rem, 4vw, 2.5rem); }
+form { display: flex; flex-direction: column; }
+label { margin-bottom: .5rem; font-weight: 750; font-size: .95rem; }
+input {
+  width: 100%; min-height: 3.15rem; border: 1px solid var(--outline);
+  padding: .75rem .875rem; border-radius: .65rem; color: var(--ink); background: var(--surface);
+}
+input::placeholder { color: var(--muted); }
+form > input { margin-bottom: 1.2rem; }
+.password-input { position: relative; }
+.password-input input { padding-right: 3.4rem; }
+.password-input button { position: absolute; right: .25rem; top: .2rem; }
+.icon-button {
+  display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem;
+  border: 0; border-radius: .65rem; color: var(--ink); background: transparent;
+}
+.icon-button:hover { background: var(--surface); }
+.primary, .secondary {
+  border-radius: .65rem; min-height: 3rem; padding: .65rem 1rem; font-weight: 800;
+}
+.primary { margin-top: 1.4rem; background: var(--accent); color: var(--accent-ink); border: 1px solid transparent; }
+.secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--outline); }
+.notice { padding: .85rem; border-radius: .6rem; background: var(--error-background); color: var(--error); }
+.app-header { display: flex; justify-content: space-between; align-items: center; padding: .5rem max(1rem, 4vw); border-bottom: 1px solid var(--outline); }
+.app-header img { display: block; width: 9rem; height: auto; border-radius: .35rem; }
+.workspace { width: min(calc(100% - 2rem), 70rem); margin: 3rem auto; }
+.workspace-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.workspace-heading p { color: var(--muted); margin: 0 0 .4rem; }
+.workspace-heading h1 { margin: 0; }
+.gym-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.gym-card, .metric { border: 1px solid var(--outline); border-radius: .75rem; background: var(--surface); color: var(--ink); padding: 1.25rem; }
+.gym-card { display: flex; text-align: left; align-items: center; gap: .75rem; }
+.gym-card small { display: block; margin-top: .25rem; color: var(--muted); }
+.metric dd { margin: .4rem 0 0; font-weight: 800; font-size: 1.55rem; }
+@media (max-width: 47rem) {
+  .access-layout { grid-template-columns: 1fr; align-content: start; }
+  .brand-panel { padding: 1.25rem 1rem 1.6rem; }
+  .brand-lockup { max-width: 23rem; }
+  .access-main { padding-top: 4rem; }
+}
