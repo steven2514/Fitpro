@@ -58,8 +58,8 @@ class GlobalPasswordRecovery {
             INSERT INTO global_password_reset (token_hash, identity_id, expires_at)
             VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE))
             """, AuthToken.hash(token), identity.getId());
-        mail.afterCommit(identity.getEmail(), "Fortiva · Restablece tu contraseña",
-            "Introduce este código de un solo uso en la recuperación de Fortiva. Caduca en 30 minutos.\n\n" + token);
+        mail.afterCommit(identity.getEmail(), "RITUNEX · Restablece tu contraseña",
+            "Introduce este código de un solo uso en la pantalla de recuperación de RITUNEX. Caduca en 30 minutos.\n\n" + token);
     }
 
     private boolean isActive(GlobalIdentity identity) {

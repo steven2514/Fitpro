@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, LogOut, Moon, Sun, Eye, EyeOff, Users, Dumbbell, CalendarDays } from 'lucide-react'
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { Building2, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff } from 'lucide-react'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
+import { Recovery } from './features/recovery/recovery'
+import { DashboardCharts, reportCharts, useChartPages } from './features/dashboard/charts'
+import { DashboardMetrics, DashboardPeriod, type DashboardData, type Period } from './features/dashboard/dashboard'
 
 function ThemeToggle() {
   const [theme, setTheme] = useState(() =>
@@ -69,6 +72,7 @@ function Access() {
   const problem = signIn.error instanceof ApiError ? signIn.error.status : undefined
   return <section className="access-form">
     <h1>Inicia sesión</h1>
+    <p className="access-intro">Accede a tu espacio de entrenamiento y gestión.</p>
     <form onSubmit={submit}>
       <label htmlFor="email">Correo electrónico</label>
       <input id="email" name="email" type="email" placeholder="nombre@ejemplo.com" autoComplete="username"
@@ -82,6 +86,7 @@ function Access() {
           {visible ? <EyeOff size={20} /> : <Eye size={20} />}
         </button>
       </div>
+      <Link className="access-link forgot-link" to="/app/recuperar">¿Olvidaste tu contraseña?</Link>
       {signIn.isError && <Notice>{problem === 401 ? 'Revisa el correo y la contraseña.'
         : problem === 403 ? 'La sesión de acceso cambió. Vuelve a intentarlo.'
         : problem === 429 ? 'Demasiados intentos. Inténtalo más tarde.'
@@ -193,23 +198,38 @@ function GymWorkspace() {
   return <GymHome key={confirmed.data.slug} gym={confirmed.data} />
 }
 
-interface Dashboard {
-  sociosActivos: number
-  entrenadoresActivos: number
-  clases: number
-}
+
 
 function GymHome({ gym }: { gym: Gym }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const management = gym.role === 'GYM_OWNER' || gym.role === 'GYM_ADMIN'
+  const [period, setPeriod] = useState<Period>()
+  const dashboardKey = gymKeys.dashboard(gym.slug)
   const dashboard = useQuery({
-    queryKey: gymKeys.dashboard(gym.slug),
-    queryFn: ({ signal }) => tenantRequest<Dashboard>(gym.slug, '/reports/dashboard', { signal }),
+    queryKey: period ? [...dashboardKey, period] : dashboardKey,
+    queryFn: ({ signal }) => {
+      const params = period ? new URLSearchParams({ desde: period.desde, hasta: period.hastaExclusivo }) : null
+      const path = params ? `/reports/dashboard?${params}` as const : '/reports/dashboard'
+      return tenantRequest<DashboardData>(gym.slug, path, { signal })
+    },
     enabled: management,
   })
 
-  const status = dashboard.error instanceof ApiError ? dashboard.error.status : undefined
+  const pages = useChartPages()
+  const chartPeriod = dashboard.data?.periodo
+  const charts = useQuery({
+    queryKey: ['gym', gym.slug, 'charts', chartPeriod, pages.plansPage, pages.classesPage],
+    queryFn: ({ signal }) => {
+      if (!chartPeriod) throw new Error('No hay un periodo confirmado')
+      return reportCharts(gym.slug, chartPeriod, pages.plansPage, pages.classesPage, signal)
+    },
+    enabled: management && dashboard.isSuccess && !!chartPeriod,
+  })
+  const error = dashboard.error ?? charts.error
+  const status = error instanceof ApiError ? error.status : undefined
+  const scopeError = status === 403 || status === 409
+  const [sidebarOpen, setSidebarOpen] = useState(() => matchMedia('(min-width: 64rem)').matches)
 
   useEffect(() => {
     if (status !== 409 && status !== 403) return
@@ -226,26 +246,45 @@ function GymHome({ gym }: { gym: Gym }) {
     return () => controller.abort()
   }, [client, gym.role, gym.slug, navigate, status])
   if (status === 401) return <SessionEnded />
-  return <section>
+  return <div className="gym-shell">
+    <aside className="gym-sidebar">
+      <button type="button" className="icon-button" aria-label="Menú del gimnasio" aria-controls="gym-navigation"
+        aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={21} /></button>
+      <nav id="gym-navigation" aria-label="Navegación del gimnasio" hidden={!sidebarOpen}>
+        <a href="#gym-summary"><LayoutDashboard size={18} />{management ? 'Dashboard' : 'Inicio'}</a>
+        <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
+      </nav>
+    </aside>
+    <section className="gym-content" id="gym-summary">
     <div className="workspace-heading">
       <div><p>{roles[gym.role]}</p><h1>{gym.slug}</h1></div>
       <button className="secondary" onClick={() => navigate('/app/gimnasios')}>Cambiar gimnasio</button>
     </div>
     {dashboard.isPending && management && <p role="status">Cargando indicadores…</p>}
-    {dashboard.isError && <Notice>{status === 409 ? 'El gimnasio activo cambió. Confirma la selección de nuevo.'
+    {(dashboard.isError || scopeError) && <Notice>{status === 409 ? 'El gimnasio activo cambió. Confirma la selección de nuevo.'
       : status === 403 ? 'El acceso cambió. Comprueba tus membresías.' : 'No pudimos cargar los indicadores.'}</Notice>}
-    {management && dashboard.data && !dashboard.isError && <dl className="gym-grid">
-      <div className="metric"><Users size={20} /><dt>Socios activos</dt><dd>{dashboard.data.sociosActivos}</dd></div>
-      <div className="metric"><Dumbbell size={20} /><dt>Entrenadores activos</dt><dd>{dashboard.data.entrenadoresActivos}</dd></div>
-      <div className="metric"><CalendarDays size={20} /><dt>Clases</dt><dd>{dashboard.data.clases}</dd></div>
-    </dl>}
-  </section>
+    {dashboard.isError && !scopeError && status !== 400 &&
+      <button className="secondary" onClick={() => void dashboard.refetch()}>Reintentar indicadores</button>}
+    {management && dashboard.data && !dashboard.isError && !scopeError && <>
+      <DashboardMetrics data={dashboard.data} />
+      <DashboardPeriod key={dashboard.data.periodo.desde + '/' + dashboard.data.periodo.hastaExclusivo}
+        data={dashboard.data} apply={setPeriod} reset={() => setPeriod(undefined)} />
+      {charts.isPending && <p role="status">Cargando gráficos…</p>}
+      {charts.isError && <div><Notice>No pudimos cargar los gráficos.</Notice>
+        <button className="secondary" onClick={() => void charts.refetch()}>Reintentar gráficos</button></div>}
+      {charts.isSuccess && <DashboardCharts charts={charts.data} pages={pages} />}
+    </>}
+    {dashboard.isError && dashboard.error instanceof ApiError && dashboard.error.status === 400 &&
+      <button className="secondary" onClick={() => setPeriod(undefined)}>Restablecer periodo</button>}
+    </section>
+  </div>
 }
 
 export function App() {
   return <Routes>
     <Route element={<PublicLayout />}>
       <Route path="/app/acceso" element={<Access />} />
+      <Route path="/app/recuperar" element={<Recovery />} />
     </Route>
     <Route element={<SessionLayout />}>
       <Route path="/app/gimnasios" element={<GymPicker />} />
