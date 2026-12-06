@@ -2,7 +2,7 @@
 
 ## Arquitectura y alcance
 
-React y TypeScript se sirven como archivos estáticos. El proxy del mismo origen sirve `/api/v1` desde Spring Boot 3 y Java 21. MySQL 8.4 aplica Flyway antes de que Hibernate valide el esquema. La sesión global es una cookie HttpOnly y SameSite=Lax. Las escrituras requieren CSRF. El cliente envía `X-Fortiva-Tenant` y el servidor contrasta el encabezado con el gimnasio de la sesión. En producción, la cookie requiere HTTPS.
+React y TypeScript se sirven como archivos estáticos. El proxy del mismo origen sirve `/api/v1` desde Spring Boot 4 y Java 21. MySQL 8.4 aplica Flyway antes de que Hibernate valide el esquema. La sesión global es una cookie HttpOnly y SameSite=Lax. Las escrituras requieren CSRF. El cliente envía `X-Fortiva-Tenant` y el servidor contrasta el encabezado con el gimnasio de la sesión. En producción, la cookie requiere HTTPS.
 
 | Superficie | Reglas verificadas en código y suites |
 | --- | --- |
@@ -49,7 +49,7 @@ Para ejecutar el entorno de prueba, proveer contraseñas desechables y ejecutar 
 
 El inventario Maven de ejecución se revisa con `mvn dependency:list -DincludeScope=runtime -DoutputFile=target/dependencies.txt` y `python scripts/audit-maven-runtime.py target/dependencies.txt`. Solo se envían nombres y versiones públicas a OSV. Se fijaron Jackson 2.21.7, Log4j 2.25.5 y Tomcat 10.1.59, versiones que corrigen los avisos de esas dependencias en el inventario original.
 
-Spring Framework 6.2.19 tiene avisos para determinadas formas de renderizar errores HTML, flujos SSE con fragmentos y vistas XSLT. La revisión del código no encontró uso de esas API y el proxy excluye las rutas heredadas. El parche de la línea 6.2 requiere soporte Enterprise. La opción pública es migrar a una línea de Spring Boot compatible con Framework 7 corregido y repetir las pruebas antes de una salida pública. [Aviso de errores HTML](https://spring.io/security/cve-2026-59281/) [Aviso de SSE](https://spring.io/security/cve-2026-47890/) [Aviso de XSLT](https://spring.io/security/cve-2026-47884/)
+La línea anterior de Spring Framework 6.2.19 tenía avisos para determinadas formas de renderizar errores HTML, flujos SSE con fragmentos y vistas XSLT. El parche de esa línea requiere soporte Enterprise. La versión candidata usa Framework 7.0.11 desde Maven Central y la matriz de revalidación indica qué quedó corregido. [Aviso de errores HTML](https://spring.io/security/cve-2026-59281/) [Aviso de SSE](https://spring.io/security/cve-2026-47890/) [Aviso de XSLT](https://spring.io/security/cve-2026-47884/)
 
 ## Decisión de salida y riesgos pendientes
 
