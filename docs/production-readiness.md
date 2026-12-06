@@ -58,3 +58,21 @@ Spring Framework 6.2.19 tiene avisos para determinadas formas de renderizar erro
 - **Pendiente.** Validar límites con tráfico realista detrás del proxy y completar el escaneo del sistema operativo de las imágenes. La revisión npm en CI consulta vulnerabilidades conocidas y falla para severidad alta.
 - **Pendiente.** Completar la auditoría visual manual de todas las pantallas y los flujos OAuth global de Google, WebAuthn, reaprovisionamiento y administración avanzada de dispositivos. TOTP protege la administración global, pero una llave de seguridad es preferible para operaciones de alto riesgo.
 - **Opciones de arquitectura.** Compose sirve para reproducir el entorno en una máquina o runner. En un hosting de contenedores se requieren TLS y persistencia MySQL. Con frontend estático separado se necesita un proxy de mismo origen hacia el backend o un diseño explícito de cookies, CORS y CSRF verificado antes de producción.
+
+## Revalidación de la versión candidata
+
+La rama de endurecimiento migra a Spring Boot 4.1.3 y conserva Java 21. El BOM público incluye Spring Framework 7.0.11, Spring Security 7.1.3, Hibernate 7.4.15.Final, Flyway 12.4.0 y el conector MySQL 26.10.0. La base de pruebas sigue en MySQL 8.4. No se añadió ninguna migración al esquema. Jackson 3 mantiene los valores predeterminados de serialización de la API anterior y las pruebas se ejecutan con Testcontainers 2.0.5 y los módulos de prueba de Boot 4. El registro administrativo heredado conserva su protección y usa la redirección relativa de Security 7.
+
+| Aviso o grupo | Estado | Aplicabilidad y evidencia |
+| --- | --- | --- |
+| CVE-2026-59281 | Resuelto | El aviso cubría el renderizado de errores HTML en ciertas configuraciones. La versión de Framework instalada supera la primera versión pública corregida. [Aviso oficial](https://spring.io/security/cve-2026-59281/) |
+| CVE-2026-47890 | Resuelto | Afectaba ciertos flujos SSE con fragmentos. La aplicación no usa ese flujo y el componente quedó actualizado. [Aviso oficial](https://spring.io/security/cve-2026-47890/) |
+| CVE-2026-47884 | Resuelto | Afectaba vistas XSLT. RITUNEX no registra esas vistas y el componente quedó actualizado. [Aviso oficial](https://spring.io/security/cve-2026-47884/) |
+| Avisos previos de Jackson, Log4j y Tomcat | Resueltos en el inventario | El nuevo escaneo no devolvió avisos en las 113 dependencias Maven de ejecución. npm se revisa por separado en CI. |
+| Paquetes de las imágenes | Evaluación por imagen | El trabajo de CI escanea backend, frontend y MySQL con Trivy. Conserva los JSON de los hallazgos y publica versiones instaladas y corregidas de los avisos altos o críticos. Revisar los resultados antes de autorizar publicación. |
+
+El entorno de CI exige HTTPS en el proxy de prueba. Curl verifica el certificado efímero y los atributos `Secure`, `HttpOnly` y `SameSite=Lax`. La excepción de confianza de Playwright solo se activa para su certificado efímero. El servidor ignora encabezados reenviados por defecto. Si se usa la estrategia nativa, configurar `TRUSTED_PROXY_REGEX` para los proxies autorizados, bloquear el acceso directo y comprobar que el proxy descarta encabezados reenviados del cliente. El límite por IP depende de que ese borde esté bien configurado. Los límites por cuenta se comparten en MySQL y la sesión sigue alojada en memoria por réplica.
+
+El ensayo de recuperación de CI exporta la base ficticia tras el recorrido Playwright y restaura el SQL en una segunda instancia MySQL 8.4 sin red y con almacenamiento temporal. Compara 11 conteos y 11 checksums, valida Flyway y comprueba relaciones de pagos y asistencia. El respaldo ficticio se elimina al terminar. Los requisitos de un respaldo operativo cifrado y una restauración fuera del entorno de producción se mantienen.
+
+El recorrido visual incluye las pantallas principales y formularios de socios, entrenadores, clases, planes, suscripciones, rutinas, nutrición, reportes, pagos, asistencia y perfil con datos ficticios de cinco roles. Comprueba navegación por teclado, ausencia de desbordamiento móvil y cambio de tema. El resultado automatizado no sustituye la evaluación con lectores de pantalla y dispositivos reales, ni una revisión manual de todos los estados secundarios.

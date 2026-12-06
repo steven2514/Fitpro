@@ -97,7 +97,6 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Exercise the disposable stack
         env:
-          COOKIE_SEGURA: 'false'
           RITUNEX_BACKEND_TARGET: from-jar
         run: |
           command -v htpasswd >/dev/null || (sudo apt-get update && sudo apt-get install -y apache2-utils)
@@ -111,3 +110,11 @@ jobs:
           echo "::add-mask::$RITUNEX_E2E_TOTP"
           export FORTIVA_PLATFORM_TOTP_SEEDS=$(printf '{"platform.e2e@example.test":"%s"}' "$RITUNEX_E2E_TOTP")
           bash scripts/e2e-compose.sh
+      - name: Save image vulnerability reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: image-vulnerability-reports
+          path: ${{ runner.temp }}/ritunex-release-audit/*.json
+          if-no-files-found: warn
+          retention-days: 7

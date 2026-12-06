@@ -18,7 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MySqlMigrationsIT {
 
     @Container
-    private final MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4")
+    private final MySQLContainer mysql = new MySQLContainer("mysql:8.4")
         .withDatabaseName("fitpro_db")
         .withUsername("fitpro_test")
         .withUrlParam("sslMode", "DISABLED")
