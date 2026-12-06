@@ -15,4 +15,4 @@ RUN cd /usr/lib/mysqlsh/lib/python3.13/site-packages && \
     if [ -d cryptography.libs ]; then rm -r cryptography.libs; fi
 COPY --from=wheels /packages/ /usr/lib/mysqlsh/lib/python3.13/site-packages/
 RUN gosu nobody true && \
-    mysqlsh --py -e "import certifi, cryptography, OpenSSL, urllib3; assert (certifi.__version__, cryptography.__version__, OpenSSL.__version__, urllib3.__version__) == ('2026.11.20', '50.0.2', '26.5.1', '2.8.0'); assert OpenSSL.SSL.Context(OpenSSL.SSL.TLS_METHOD); assert urllib3.PoolManager()"
+    mysqlsh --no-defaults --pyc "import certifi, cryptography, OpenSSL, urllib3; assert (certifi.__version__, cryptography.__version__, OpenSSL.__version__, urllib3.__version__) == ('2026.11.20', '50.0.2', '26.5.1', '2.8.0'); assert OpenSSL.SSL.Context(OpenSSL.SSL.TLS_METHOD); assert urllib3.PoolManager()"
