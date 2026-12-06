@@ -236,3 +236,12 @@ form > input { margin-bottom: 1.2rem; }
 @media (max-width: 46rem) {
   .billing-filter-row, .billing-pair { grid-template-columns: minmax(0,1fr); }
 }
+
+.routine-exercises { list-style: none; margin: 0; padding: 0; }
+.routine-exercises h3 { margin: 0; }
+.workout-dose { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.workout-form select, .class-picker select {
+  width: 100%; min-height: 3rem; padding: .65rem; border: 1px solid var(--outline); border-radius: .65rem;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+@media (max-width: 46rem) { .workout-dose { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

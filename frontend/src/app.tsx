@@ -1,13 +1,14 @@
 import { useTenantAccess } from './api/tenant-access'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, CalendarDays, ClipboardList, CreditCard, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
+import { Building2, CalendarDays, ClipboardList, CreditCard, Dumbbell, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
 import { AcceptInvitation } from './features/clients/accept-invitation'
 import { Plans } from './features/subscriptions/plans'
 import { Subscriptions } from './features/subscriptions/subscriptions'
+import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
 import { Trainers } from './features/trainers/trainers'
 import { Clients } from './features/clients/clients'
@@ -211,6 +212,7 @@ function GymWorkspace() {
       <Route path="clientes/*" element={<Clients gym={gym} />} />
       <Route path="entrenadores/*" element={<Trainers gym={gym} />} />
       <Route path="clases/*" element={<Classes gym={gym} />} />
+      <Route path="rutinas/*" element={<Workouts gym={gym} />} />
       <Route path="planes/*" element={<Plans gym={gym} />} />
       <Route path="suscripciones/*" element={<Subscriptions gym={gym} />} />
       <Route path="*" element={<Navigate to={`/app/g/${encodeURIComponent(gym.slug)}`} replace />} />
@@ -237,6 +239,7 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/planes`}><CreditCard size={18} />Planes</NavLink>}
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/suscripciones`}><ClipboardList size={18} />
           {management ? 'Suscripciones' : 'Mis suscripciones'}</NavLink>}
+        <NavLink to={`${gymPath}/rutinas`}><Dumbbell size={18} />{gym.role === 'MEMBER' ? 'Mis rutinas' : 'Rutinas'}</NavLink>
         <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
       </nav>
     </aside>

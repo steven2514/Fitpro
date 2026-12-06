@@ -26,10 +26,10 @@ class TenantWorkouts {
         this.profiles = profiles;
     }
 
-    public ResultPage<Workout> workouts(String slug, Integer clientFilter, int page, int size) {
+    public ResultPage<Workout> workouts(String slug, Integer clientFilter, Integer trainerFilter, String query, String level, int page, int size) {
         var gym = resolver.resolve(slug);
         validatePage(page, size);
-        return store.workouts(gym.id(), viewer(gym), clientFilter, page, size);
+        return store.workouts(gym.id(), viewer(gym), clientFilter, trainerFilter, filter(query, 100), filter(level, 50), page, size);
     }
 
     public Workout workout(String slug, int id) {
@@ -91,7 +91,7 @@ class TenantWorkouts {
     public Exercise addExercise(String slug, int workout, ExerciseDetails details) {
         var gym = writer(slug);
         authorizeMutation(gym, workout);
-        int id = store.addExercise(gym.id(), workout, details);
+        int id = store.addExercise(gym.id(), workout, withCatalog(gym.id(), details));
         return store.exercise(gym.id(), workout, id);
     }
 
@@ -99,7 +99,7 @@ class TenantWorkouts {
     public Exercise updateExercise(String slug, int workout, int id, ExerciseDetails details) {
         var gym = writer(slug);
         authorizeMutation(gym, workout);
-        store.updateExercise(gym.id(), workout, id, details);
+        store.updateExercise(gym.id(), workout, id, withCatalog(gym.id(), details));
         return store.exercise(gym.id(), workout, id);
     }
 
@@ -108,6 +108,58 @@ class TenantWorkouts {
         var gym = writer(slug);
         authorizeMutation(gym, workout);
         store.deleteExercise(gym.id(), workout, id);
+    }
+
+    public ResultPage<CatalogEntry> catalog(String slug, String query, String group, int page, int size) {
+        var gym = staff(resolver.resolve(slug), false);
+        validatePage(page, size);
+        return store.catalog(gym.id(), filter(query, 100), filter(group, 80), page, size);
+    }
+
+    public CatalogEntry catalogEntry(String slug, long id) {
+        return store.catalogEntry(staff(resolver.resolve(slug), false).id(), id);
+    }
+
+    @Transactional
+    public CatalogEntry createCatalog(String slug, CatalogDetails details) {
+        long tenant = staff(resolver.resolveForWrite(slug), true).id();
+        return store.catalogEntry(tenant, store.createCatalog(tenant, details));
+    }
+
+    @Transactional
+    public CatalogEntry updateCatalog(String slug, long id, CatalogDetails details) {
+        long tenant = staff(resolver.resolveForWrite(slug), true).id();
+        store.updateCatalog(tenant, id, details);
+        return store.catalogEntry(tenant, id);
+    }
+
+    @Transactional
+    public void deleteCatalog(String slug, long id) {
+        store.deleteCatalog(staff(resolver.resolveForWrite(slug), true).id(), id);
+    }
+
+    private ExerciseDetails withCatalog(long tenant, ExerciseDetails details) {
+        if (details.catalogoId() == null) {
+            return details;
+        }
+        var item = store.catalogEntry(tenant, details.catalogoId());
+        return new ExerciseDetails(item.nombre(), details.series(), details.repeticiones(), details.descansoSegundos(),
+            item.instrucciones(), item.grupoMuscular(), item.descripcion(), details.orden(), null);
+    }
+
+    private static ActiveTenantResolver.ActiveTenant staff(ActiveTenantResolver.ActiveTenant gym, boolean managerOnly) {
+        if (gym.role() == MEMBER || (managerOnly && gym.role() == TRAINER)) {
+            throw new AccessDeniedException("Acceso no autorizado al catálogo");
+        }
+        return gym;
+    }
+
+    private static String filter(String value, int limit) {
+        var result = value == null ? "" : value.strip();
+        if (result.length() > limit) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtro no válido");
+        }
+        return result;
     }
 
     private ActiveTenantResolver.ActiveTenant writer(String slug) {

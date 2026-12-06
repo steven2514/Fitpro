@@ -1,3 +1,4 @@
+import { RelatedWorkouts } from '../workouts/workouts'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
@@ -122,6 +123,7 @@ function TrainerDetail({ gym, profile }: { gym: Gym; profile: Trainer }) {
       </div></li>)}
     </ul> : <p className="empty-state">No hay alumnos autorizados en esta página.</p>)}
     {students.isSuccess && <Pager {...students.data} change={setStudentsPage} />}
+    <RelatedWorkouts gym={gym} trainer={profile.id} />
   </section>
 }
 
