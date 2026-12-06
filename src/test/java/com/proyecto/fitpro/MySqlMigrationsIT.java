@@ -110,8 +110,8 @@ class MySqlMigrationsIT {
         flyway.baseline();
         try (var app = iniciarAplicacion()) {
             assertThat(jdbc.queryForList("""
-                SELECT type FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank
-                """, String.class)).containsExactly("BASELINE", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL", "SQL");
+                SELECT CONCAT(version, ':', type) FROM flyway_schema_history WHERE success = TRUE ORDER BY installed_rank
+                """, String.class)).containsExactly("1:BASELINE", "2:SQL", "3:SQL", "4:SQL", "5:SQL", "6:SQL", "7:SQL", "8:SQL", "9:SQL", "10:SQL", "11:SQL");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM global_identity", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tenant_membership", Integer.class)).isZero();
@@ -120,7 +120,7 @@ class MySqlMigrationsIT {
             assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM rutina r JOIN ejercicio e ON e.Rutina_idRutina = r.idRutina
                 WHERE r.idRutina = 61 AND r.idCliente = 11 AND e.idEjercicio = 71
-                  AND r.tenant_id IS NULL AND e.tenant_id IS NULL AND e.notas = 'Mantener la postura'
+                  AND r.tenant_id IS NULL AND e.tenant_id IS NULL AND e.orden IS NULL AND e.notas = 'Mantener la postura'
                 """, Integer.class)).isOne();
 
             assertThat(jdbc.queryForObject("""
