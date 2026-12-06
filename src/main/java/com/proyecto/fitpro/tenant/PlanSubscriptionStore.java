@@ -30,7 +30,7 @@ class PlanSubscriptionStore {
         SELECT s.idSuscripcion, s.idCliente, s.idPlan, p.nombre, s.fecha_inicio, s.fecha_fin,
                CASE WHEN s.estado = 'ACTIVA' AND s.fecha_fin <= :today THEN 'VENCIDA' ELSE s.estado END,
                s.importe_contratado, s.incluye_clases_contratado, CONCAT_WS(' ', c.nombre, c.apellido),
-        """ + CURRENT + ", " + NEAR_EXPIRY + " ";
+        """ + CURRENT + ", " + NEAR_EXPIRY + ", s.beneficios_contratados, s.beneficios_registrados ";
     private static final String SUBSCRIPTIONS = """
         FROM suscripcion s JOIN plan_suscripcion p ON p.idPlan = s.idPlan AND p.tenant_id = s.tenant_id
         JOIN cliente c ON c.idCliente = s.idCliente AND c.tenant_id = s.tenant_id
@@ -43,7 +43,7 @@ class PlanSubscriptionStore {
     private static final RowMapper<SubscriptionView> SUBSCRIPTION_ROW = (rs, row) -> new SubscriptionView(rs.getInt(1),
         rs.getInt(2), rs.getInt(3), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class),
         Status.valueOf(rs.getString(7)), rs.getLong(8), rs.getBoolean(9), CURRENCY,
-        rs.getString(10), rs.getBoolean(11), rs.getBoolean(12));
+        rs.getString(10), rs.getBoolean(11), rs.getBoolean(12), rs.getString(13), rs.getBoolean(14));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -180,11 +180,13 @@ class PlanSubscriptionStore {
     int createSubscription(long tenant, int client, PlanView plan, LocalDate start) {
         return insert("""
             INSERT INTO suscripcion (tenant_id, idCliente, idPlan, fecha_inicio, fecha_fin, estado,
-                                     importe_contratado, incluye_clases_contratado)
-            VALUES (:tenant, :client, :plan, :start, :end, 'ACTIVA', :amount, :classes)
+                                     importe_contratado, incluye_clases_contratado, beneficios_contratados,
+                                     beneficios_registrados)
+            VALUES (:tenant, :client, :plan, :start, :end, 'ACTIVA', :amount, :classes, :benefits, TRUE)
             """, scope(tenant).addValue("client", client).addValue("plan", plan.id())
                 .addValue("start", start).addValue("end", start.plusDays(plan.duracionDias()))
-                .addValue("amount", plan.precioContrato()).addValue("classes", plan.incluyeClases()), "idSuscripcion");
+                .addValue("amount", plan.precioContrato()).addValue("classes", plan.incluyeClases())
+                .addValue("benefits", plan.beneficios(), Types.LONGVARCHAR), "idSuscripcion");
     }
 
     void extend(long tenant, SubscriptionView subscription, PlanView plan) {

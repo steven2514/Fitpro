@@ -32,5 +32,6 @@ final class PlanSubscriptionDtos {
 
     record SubscriptionView(int id, int clienteId, int planId, String plan, LocalDate fechaInicio, LocalDate fechaFin,
                             Status estado, long importeContratado, boolean incluyeClases, String moneda, String socio,
-                            boolean vigente, boolean proximaAVencer) {}
+                            boolean vigente, boolean proximaAVencer, String beneficiosContratados,
+                            boolean beneficiosRegistrados) {}
 }

@@ -155,6 +155,8 @@ function SubscriptionDetail({ gym, row }: { gym: Gym; row: Subscription }) {
       <div><dt>Vencimiento</dt><dd>{row.fechaFin}</dd></div>
       <div><dt>Importe contratado</dt><dd>{cop(row.importeContratado)}</dd></div>
       <div><dt>Acceso a clases contratado</dt><dd>{row.incluyeClases ? 'Incluido' : 'Sin acceso'}</dd></div>
+      <div><dt>Beneficios contratados</dt><dd className="plan-benefits">{row.beneficiosRegistrados
+        ? row.beneficiosContratados || 'Sin beneficios adicionales' : 'Sin registro histórico'}</dd></div>
     </dl>
     <p className="client-help">El importe contratado no indica que se haya recibido un pago.</p>
     {canManage(gym) && <div className="client-actions">

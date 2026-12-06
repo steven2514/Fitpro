@@ -15,6 +15,8 @@ interface Subscription {
   id: number
   plan: string
   beneficios: string | null
+  beneficiosContratados: string | null
+  beneficiosRegistrados: boolean
   incluyeClases: boolean
   fechaFin: string
   diasRestantes: number
@@ -67,7 +69,9 @@ function MemberSubscription({ gym, data }: { gym: Gym; data: Subscription | null
         {' · '}Vence el <time dateTime={data.fechaFin}>{formatDate(data.fechaFin)}</time></p>
       {data.proximaAVencer && <p className="member-expiry">Tu suscripción está próxima a vencer. Consulta con tu gimnasio para renovarla.</p>}
       <p>{data.incluyeClases ? 'Incluye acceso a clases' : 'El plan contratado no incluye acceso a clases'}</p>
-      {data.beneficios && <p className="plan-benefits">{data.beneficios}</p>}
+      <p className="plan-benefits"><strong>Beneficios contratados</strong>{' · '}
+        {data.beneficiosRegistrados ? data.beneficiosContratados || 'Sin beneficios adicionales' : 'Sin registro histórico'}</p>
+      {data.beneficios && <p className="plan-benefits"><strong>Catálogo actual</strong>{' · '}<span>{data.beneficios}</span></p>}
       <Link className="secondary action-link" to={`${root(gym)}/suscripciones/${data.id}`}>Ver mi suscripción</Link>
     </> : <>
       <p className="empty-state">No tienes una suscripción vigente.</p>

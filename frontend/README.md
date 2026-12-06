@@ -91,3 +91,11 @@ La portada del gimnasio y `/mi-perfil` tienen vistas exclusivas para `MEMBER`. `
 - Los días restantes se calculan desde la fecha local del gimnasio hasta la fecha de fin exclusiva. El aviso de vencimiento usa la ventana de cinco días de suscripciones. El acceso a clases refleja el beneficio contratado y el texto de otros beneficios usa el catálogo del plan, incluso si el gimnasio dejó de ofrecerlo.
 - Las próximas clases corresponden a las siguientes ocurrencias de los horarios recurrentes en los que consta una inscripción propia. La portada enlaza al detalle para consultar o cancelar la inscripción.
 - Las vistas previas reutilizan las consultas propias de rutinas, nutrición y mediciones. El enlace de una rutina lleva al encabezado de ejercicios. La ficha enlaza al control de consentimiento existente y los datos privados se purgan cuando cambia el gimnasio o se pierde el acceso.
+
+## Administración de plataforma
+
+La ruta `/app/plataforma` usa `/api/v1/platform/**` con sesión global y CSRF. El servidor verifica en cada solicitud el rol `SUPER_ADMIN`, el estado y la versión de credenciales. El rol global no crea membresías operativas. Los endpoints de plataforma consultan datos generales, identidades y metadatos de membresía.
+
+El registro de un gimnasio requiere una identidad activa existente como propietaria. Las vinculaciones conservan el rol ya registrado y se pueden activar o suspender según su estado. Para retirar acceso al último propietario se debe vincular primero a otro. Las cuentas globales privilegiadas se aprovisionan de forma explícita fuera de la interfaz. V12 crea la auditoría transaccional y no asigna roles.
+
+V12 conserva el importe y acceso a clases contratados y registra el texto de beneficios en contratos nuevos. El catálogo sigue mostrando su texto actual. Los contratos previos indican que el texto histórico no está registrado. Una extensión de la misma suscripción mantiene sus beneficios registrados y un nuevo contrato captura los de su propio plan.

@@ -156,6 +156,11 @@ form > input { margin-bottom: 1.2rem; }
 .member-plan { border-left: .25rem solid var(--accent); }
 .member-plan-name { font-size: 1.4rem; font-weight: 800; margin-block: .65rem; }
 .member-expiry { border-left: .2rem solid var(--accent); padding-inline-start: .7rem; font-weight: 750; }
+.platform .client-list > li { align-items: start; gap: .65rem; flex-wrap: wrap; }
+.platform .client-list > li > div { min-width: 0; overflow-wrap: anywhere; }
+.platform-picker { min-width: 0; }
+.platform-picker input { flex: 1 1 12rem; }
+.platform-picker select { max-width: 100%; }
 .member-text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 800; }
 #ejercicios { scroll-margin-top: 1rem; }
 @media (max-width: 44rem) {
