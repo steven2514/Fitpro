@@ -25,10 +25,11 @@ class TenantClassesController {
 
     @GetMapping
     ResultPage<Scheduled> list(HttpServletRequest request,
+                              @RequestParam(defaultValue = "") String q,
                               @RequestParam(required = false) DayOfWeek diaSemana,
                               @RequestParam(defaultValue = "false") boolean disponibles,
                               @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return classes.list(gym(request), diaSemana, disponibles, page, size);
+        return classes.list(gym(request), q, diaSemana, disponibles, page, size);
     }
 
     @GetMapping("/{id}")

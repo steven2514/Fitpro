@@ -17,7 +17,7 @@ export function ProfileProblem({ error, gym, fallback }: { error: unknown; gym: 
 
 export function Pager({ page, size, total, change }: { page: number; size: number; total: number; change: (page: number) => void }) {
   return <nav className="report-pager" aria-label="Paginación">
-    <button className="secondary" disabled={page === 0} onClick={() => change(page - 1)}>Anterior</button>
+    <button type="button" className="secondary" disabled={page === 0} onClick={() => change(page - 1)}>Anterior</button>
     <span>Página {page + 1} de {Math.max(1, Math.ceil(total / size))}</span>
     <button className="secondary" disabled={(page + 1) * size >= total} onClick={() => change(page + 1)}>Siguiente</button>
   </nav>
