@@ -32,12 +32,19 @@ final class OperationalProfileDtos {
         @Size(max = 20) String telefono
     ) {}
 
+    record ClientSummary(int id, String nombre, String apellido, LocalDate fechaRegistro,
+                         TenantMembership.Status estadoMembresia) {}
+
+    record TrainerSummary(int id, String nombre, String especialidad, TenantMembership.Status estadoMembresia) {}
+
+    record StudentSummary(int id, String nombre, String apellido) {}
+
     record ClientProfile(int id, long identityId, String email, String nombre, String apellido,
                          String documento, String telefono, String direccion, LocalDate fechaRegistro,
                          TenantMembership.Status estadoMembresia) {}
 
     record TrainerProfile(int id, long identityId, String email, String nombre, String especialidad,
-                          String horario, String telefono) {}
+                          String horario, String telefono, TenantMembership.Status estadoMembresia) {}
 
     record ResultPage<T>(List<T> items, int page, int size, long total) {}
 }

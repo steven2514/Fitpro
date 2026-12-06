@@ -12,6 +12,7 @@ import java.sql.Types;
 import java.util.Objects;
 
 import static com.proyecto.fitpro.tenant.OperationalProfileDtos.ResultPage;
+import static com.proyecto.fitpro.tenant.OperationalProfileDtos.StudentSummary;
 import static com.proyecto.fitpro.tenant.WorkoutDtos.*;
 
 @Repository
@@ -20,7 +21,7 @@ class WorkoutStore {
     record Viewer(Integer client, Integer trainer) {}
 
     private static final String STUDENTS = """
-        SELECT n.Cliente_idCliente FROM cliente_has_clase n
+        FROM cliente_has_clase n
         JOIN clase c ON c.tenant_id = n.tenant_id AND c.idClase = n.Clase_idClase
         JOIN cliente p ON p.tenant_id = n.tenant_id AND p.idCliente = n.Cliente_idCliente
         JOIN tenant_membership m ON m.tenant_id = p.tenant_id AND m.identity_id = p.global_identity_id
@@ -60,11 +61,18 @@ class WorkoutStore {
     }
 
     void requireStudent(long tenant, int trainer, int client) {
-        boolean present = !jdbc.queryForList(STUDENTS + " AND n.Cliente_idCliente = :client LIMIT 1 FOR SHARE",
+        boolean present = !jdbc.queryForList("SELECT n.Cliente_idCliente " + STUDENTS + " AND n.Cliente_idCliente = :client LIMIT 1 FOR SHARE",
             scope(tenant).addValue("trainer", trainer).addValue("client", client), Integer.class).isEmpty();
         if (!present) {
             throw notFound();
         }
+    }
+
+    ResultPage<StudentSummary> students(long tenant, int trainer, int page, int size) {
+        String from = " FROM (SELECT DISTINCT p.idCliente, p.nombre, p.apellido " + STUDENTS + ") eligible ";
+        return page("SELECT idCliente, nombre, apellido ", from, " ORDER BY idCliente ",
+            (rs, row) -> new StudentSummary(rs.getInt(1), rs.getString(2), rs.getString(3)),
+            scope(tenant).addValue("trainer", trainer), page, size);
     }
 
     ResultPage<Workout> workouts(long tenant, Viewer viewer, Integer clientFilter, int page, int size) {
@@ -141,7 +149,7 @@ class WorkoutStore {
 
     private static String visibleWorkouts(Viewer viewer) {
         if (viewer.trainer() != null) {
-            return WORKOUTS + " AND r.Entrenador_idEntrenador = :trainer AND r.idCliente IN (" + STUDENTS + ")";
+            return WORKOUTS + " AND r.Entrenador_idEntrenador = :trainer AND r.idCliente IN (SELECT n.Cliente_idCliente " + STUDENTS + ")";
         }
         if (viewer.client() != null) {
             return WORKOUTS + " AND r.idCliente = :client ";

@@ -135,7 +135,12 @@ class OperationalProfilesIT {
                 .param("size", "1"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].id").value(northId))
-            .andExpect(jsonPath("$.items[0].estadoMembresia").value("SUSPENDED"));
+            .andExpect(jsonPath("$.items[0].estadoMembresia").value("SUSPENDED"))
+            .andExpect(jsonPath("$.items[0].email").doesNotExist())
+            .andExpect(jsonPath("$.items[0].identityId").doesNotExist())
+            .andExpect(jsonPath("$.items[0].documento").doesNotExist())
+            .andExpect(jsonPath("$.items[0].telefono").doesNotExist())
+            .andExpect(jsonPath("$.items[0].direccion").doesNotExist());
         mvc.perform(get(CLIENTS).session(northStaff).param("estadoMembresia", "ACTIVE"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get(CLIENTS).session(southStaff).param("estadoMembresia", "SUSPENDED"))

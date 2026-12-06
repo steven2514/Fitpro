@@ -67,6 +67,7 @@ type AuthPath = '/auth/login' | '/auth/logout' | '/auth/gyms' | '/auth/gym'
 type TenantPath =
   | '/auth/invitations'
   | `/clients?${string}`
+  | `/trainers?${string}`
   | `/subscriptions?${string}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}/${string}`

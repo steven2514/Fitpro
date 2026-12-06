@@ -21,7 +21,7 @@ class OperationalProfilesController {
     }
 
     @GetMapping("/clients")
-    ResultPage<ClientProfile> clients(HttpServletRequest request, @RequestParam(defaultValue = "") String q,
+    ResultPage<ClientSummary> clients(HttpServletRequest request, @RequestParam(defaultValue = "") String q,
                                      @RequestParam(required = false) TenantMembership.Status estadoMembresia,
                                      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return profiles.clients(gym(request), q, estadoMembresia, page, size);
@@ -50,9 +50,15 @@ class OperationalProfilesController {
     }
 
     @GetMapping("/trainers")
-    ResultPage<TrainerProfile> trainers(HttpServletRequest request, @RequestParam(defaultValue = "") String q,
+    ResultPage<TrainerSummary> trainers(HttpServletRequest request, @RequestParam(defaultValue = "") String q,
+                                       @RequestParam(required = false) TenantMembership.Status estadoMembresia,
                                        @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return profiles.trainers(gym(request), q, page, size);
+        return profiles.trainers(gym(request), q, estadoMembresia, page, size);
+    }
+
+    @GetMapping("/trainers/me")
+    TrainerProfile ownTrainer(HttpServletRequest request) {
+        return profiles.ownTrainer(gym(request));
     }
 
     @GetMapping("/trainers/{id}")
@@ -75,6 +81,20 @@ class OperationalProfilesController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteTrainer(HttpServletRequest request, @PathVariable int id) {
         profiles.deleteTrainer(gym(request), id);
+    }
+
+    @GetMapping("/trainers/{id}/classes")
+    ResultPage<ClassDtos.Scheduled> assignedClasses(HttpServletRequest request, @PathVariable int id,
+                                                    @RequestParam(defaultValue = "0") int page,
+                                                    @RequestParam(defaultValue = "20") int size) {
+        return profiles.assignedClasses(gym(request), id, page, size);
+    }
+
+    @GetMapping("/trainers/{id}/students")
+    ResultPage<StudentSummary> assignedStudents(HttpServletRequest request, @PathVariable int id,
+                                                 @RequestParam(defaultValue = "0") int page,
+                                                 @RequestParam(defaultValue = "20") int size) {
+        return profiles.assignedStudents(gym(request), id, page, size);
     }
 
     private String gym(HttpServletRequest request) {
