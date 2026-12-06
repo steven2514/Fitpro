@@ -119,7 +119,8 @@ function TrainerDetail({ gym, profile }: { gym: Gym; profile: Trainer }) {
     {students.isSuccess && (students.data.items.length ? <ul className="client-list">
       {students.data.items.map(row => <li key={row.id}><div>
         {manages(gym) ? <Link to={`/app/g/${encodeURIComponent(gym.slug)}/clientes/${row.id}`}>{row.nombre} {row.apellido}</Link>
-          : <strong>{row.nombre} {row.apellido}</strong>}
+          : <Link to={`/app/g/${encodeURIComponent(gym.slug)}/progreso/compartido/${row.id}`}
+              aria-label={`Consultar progreso de ${row.nombre} ${row.apellido}`}>{row.nombre} {row.apellido}</Link>}
       </div></li>)}
     </ul> : <p className="empty-state">No hay alumnos autorizados en esta página.</p>)}
     {students.isSuccess && <Pager {...students.data} change={setStudentsPage} />}

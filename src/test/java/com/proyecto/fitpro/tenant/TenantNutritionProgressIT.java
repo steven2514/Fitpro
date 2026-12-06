@@ -106,6 +106,9 @@ class TenantNutritionProgressIT {
         int other = recommend(northStaff, peer, "Almuerzo");
         int southFood = recommend(southStaff, foreign, "Cena");
         var memberSession = login(member, north);
+        mvc.perform(get(NUTRITION).session(northStaff)).andExpect(status().isBadRequest());
+        mvc.perform(get(NUTRITION).session(northStaff).param("clienteId", Integer.toString(client)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
         mvc.perform(get(NUTRITION).session(memberSession).param("clienteId", Integer.toString(peer)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(own));
         mvc.perform(get(NUTRITION + "/" + other).session(memberSession)).andExpect(status().isNotFound());

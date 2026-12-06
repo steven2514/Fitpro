@@ -8,6 +8,8 @@ import { ApiError, resetCsrf, tenantRequest } from './api/http'
 import { AcceptInvitation } from './features/clients/accept-invitation'
 import { Plans } from './features/subscriptions/plans'
 import { Subscriptions } from './features/subscriptions/subscriptions'
+import { Nutrition } from './features/wellness/nutrition'
+import { Progress } from './features/wellness/progress'
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
 import { Trainers } from './features/trainers/trainers'
@@ -213,6 +215,8 @@ function GymWorkspace() {
       <Route path="entrenadores/*" element={<Trainers gym={gym} />} />
       <Route path="clases/*" element={<Classes gym={gym} />} />
       <Route path="rutinas/*" element={<Workouts gym={gym} />} />
+      <Route path="nutricion" element={<Nutrition gym={gym} />} />
+      <Route path="progreso/*" element={<Progress gym={gym} />} />
       <Route path="planes/*" element={<Plans gym={gym} />} />
       <Route path="suscripciones/*" element={<Subscriptions gym={gym} />} />
       <Route path="*" element={<Navigate to={`/app/g/${encodeURIComponent(gym.slug)}`} replace />} />
@@ -240,6 +244,8 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/suscripciones`}><ClipboardList size={18} />
           {management ? 'Suscripciones' : 'Mis suscripciones'}</NavLink>}
         <NavLink to={`${gymPath}/rutinas`}><Dumbbell size={18} />{gym.role === 'MEMBER' ? 'Mis rutinas' : 'Rutinas'}</NavLink>
+        {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/nutricion`}>{management ? 'Nutrición' : 'Mi alimentación'}</NavLink>}
+        {gym.role === 'MEMBER' && <NavLink to={`${gymPath}/progreso`}>Mi progreso</NavLink>}
         <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
       </nav>
     </aside>

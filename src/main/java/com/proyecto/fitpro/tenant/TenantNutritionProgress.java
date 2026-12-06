@@ -33,7 +33,11 @@ class TenantNutritionProgress {
     public ResultPage<Recommendation> recommendations(String slug, Integer requestedClient, int page, int size) {
         var gym = resolver.resolve(slug);
         validatePage(page, size);
-        return store.recommendations(gym.id(), nutritionClient(gym, requestedClient), page, size);
+        Integer client = nutritionClient(gym, requestedClient);
+        if (client == null || client < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona el socio de las recomendaciones");
+        }
+        return store.recommendations(gym.id(), client, page, size);
     }
 
     public Recommendation recommendation(String slug, int id) {
