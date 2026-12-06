@@ -240,6 +240,7 @@ export function PlatformLink() {
 
 function useMfaStatus() {
   return useQuery({ queryKey: ['session', 'platform-mfa'], gcTime: 0, retry: false,
+    refetchInterval: 30_000,
     queryFn: ({ signal }) => globalRequest<Mfa>('/auth/platform-mfa', { signal }) })
 }
 

@@ -20,7 +20,9 @@ async function request(context: BrowserContext, endpoint: string, body?: object,
     method: body !== undefined ? method : 'GET', data: body, headers,
   })
   expect(result.status(), endpoint).toBe(expected)
-  return expected === 200 || expected === 201 ? result.json() : undefined
+  if (expected !== 200 && expected !== 201) return undefined
+  const response = await result.text()
+  return response ? JSON.parse(response) : undefined
 }
 
 function totp(seed: string) {
@@ -47,6 +49,15 @@ async function noOverflow(page: Page) {
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+}
+
+async function checkScreens(page: Page, modules: string[]) {
+  await page.setViewportSize({ width: 320, height: 860 })
+  for (const module of modules) {
+    await page.goto(path(module))
+    await expect(page.locator('main .gym-content h1').first()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), module).toBe(true)
   }
 }
 
@@ -132,9 +143,14 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await memberPage.reload()
     await expect(memberPage.getByRole('button', { name: 'Comprobante' })).toBeVisible()
 
+    await checkScreens(ownerPage, ['clientes', 'entrenadores', 'clases', 'planes', 'suscripciones',
+      'rutinas', 'nutricion', 'reportes', 'pagos', 'asistencia'])
+    await checkScreens(trainerPage, ['alumnos', 'clases', 'rutinas', 'entrenadores/mi-perfil'])
+    await checkScreens(memberPage, ['clases', 'rutinas', 'nutricion', 'progreso', 'mi-perfil', 'progreso/consentimiento'])
+
     await request(global, '/platform/gyms/' + gym.id + '/status', { status: 'SUSPENDED' }, undefined, 200, 'PUT')
     await request(owner, '/reports/dashboard', undefined, slug, 403)
-    await memberPage.reload()
+    await memberPage.goto(path('pagos'))
     await expect(memberPage.getByRole('heading', { name: 'Selecciona un gimnasio' })).toBeVisible()
     await expect(memberPage.getByRole('button', { name: 'Comprobante' })).toHaveCount(0)
   } finally {
