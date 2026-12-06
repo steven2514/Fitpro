@@ -5,10 +5,13 @@ import com.proyecto.fitpro.service.NotificacionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -22,6 +25,12 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -140,6 +149,13 @@ class TenantReportsAutomationIT {
                 .param("desde", today.minusYears(3).toString()).param("hasta", until))
             .andExpect(status().isBadRequest());
         mvc.perform(get(REPORTS + "/dashboard").session(memberSession)).andExpect(status().isForbidden());
+        mvc.perform(get(REPORTS + "/subscriptions").session(northStaff).param("desde", from).param("hasta", until))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.estados.proximas").value(1))
+            .andExpect(jsonPath("$.planes.items[0].importeContratadoCop").value(1800))
+            .andExpect(jsonPath("$.planes.total").value(1))
+            .andExpect(content().string(not(containsString("63.45"))))
+            .andExpect(content().string(not(containsString("Plan ajeno"))));
+        mvc.perform(get(REPORTS + "/subscriptions").session(memberSession)).andExpect(status().isForbidden());
         mvc.perform(get(REPORTS + "/dashboard").session(southStaff))
             .andExpect(status().isOk()).andExpect(jsonPath("$.importeContratadoCop").value(9000))
             .andExpect(jsonPath("$.inscritos").value(0));
@@ -167,6 +183,9 @@ class TenantReportsAutomationIT {
         mvc.perform(get(REPORTS + "/export").session(northStaff).param("tipo", "CLASSES"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("Entrenamiento Norte")))
             .andExpect(content().string(not(containsString("Clase reservada del sur"))));
+        mvc.perform(get(REPORTS + "/export").session(northStaff).param("tipo", "SUBSCRIPTIONS"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("'=2+2")))
+            .andExpect(content().string(not(containsString("Plan reservado del sur"))));
         mvc.perform(get(REPORTS + "/export").session(login(identity(north, TRAINER), north)).param("tipo", "GROWTH"))
             .andExpect(status().isForbidden());
     }
@@ -190,6 +209,13 @@ class TenantReportsAutomationIT {
             body.contains("Plan Tokio") && body.contains("Gimnasio Tokio") && body.contains("2030-01-11")));
         verify(mail, never()).enviar(eq(second.getEmail()), anyString(), anyString());
         assertThat(statusOf(north.getId(), northSubscription)).isEqualTo("SENT");
+        mvc.perform(get(REPORTS + "/notices").session(northStaff).param("estado", "SENT"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].estado").value("SENT"))
+            .andExpect(content().string(not(containsString(first.getEmail()))));
+        mvc.perform(get(REPORTS + "/notices").session(southStaff).param("estado", "SENT"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(REPORTS + "/notices").session(login(first, north))).andExpect(status().isForbidden());
 
         notices.process(FIRST_RUN.plusSeconds(86400));
         notices.process(FIRST_RUN.plusSeconds(86400));
@@ -227,6 +253,59 @@ class TenantReportsAutomationIT {
         return jdbc.queryForObject("""
             SELECT status FROM tenant_expiry_notice WHERE tenant_id = ? AND subscription_id = ?
             """, String.class, tenant, subscription);
+    }
+
+    @Test
+    void entregaUnaVezMedianteSmtpLocal() throws Exception {
+        var member = identity(north, MEMBER);
+        int subscription = fixtureSubscription(northStaff, member, "Plan SMTP local");
+        try (var smtp = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
+             var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            smtp.setSoTimeout(5000);
+            var transfer = workers.submit(() -> {
+                try (var socket = smtp.accept()) {
+                    socket.setSoTimeout(5000);
+                    var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                    var writer = new PrintWriter(socket.getOutputStream());
+                    smtpReply(writer, "220 Local test SMTP");
+                    var envelope = new StringBuilder();
+                    for (String line; (line = reader.readLine()) != null;) {
+                        if (line.startsWith("RCPT TO:")) envelope.append(line);
+                        if (line.equals("DATA")) {
+                            smtpReply(writer, "354 Finish with a dot");
+                            while ((line = reader.readLine()) != null && !line.equals(".")) {
+                                // Consume the message before acknowledging it.
+                            }
+                        } else if (line.equals("QUIT")) {
+                            smtpReply(writer, "221 Bye");
+                            break;
+                        }
+                        smtpReply(writer, "250 OK");
+                    }
+                    return envelope.toString();
+                }
+            });
+            var sender = new JavaMailSenderImpl();
+            sender.setHost("127.0.0.1");
+            sender.setPort(smtp.getLocalPort());
+            sender.getJavaMailProperties().setProperty("mail.smtp.timeout", "4000");
+            sender.getJavaMailProperties().setProperty("mail.smtp.connectiontimeout", "4000");
+            var beans = new StaticListableBeanFactory();
+            beans.addBean("smtp", sender);
+            var realMail = new NotificacionService(beans.getBeanProvider(JavaMailSender.class), "ritunex@example.test");
+            when(mail.enviar(eq(member.getEmail()), anyString(), anyString())).thenAnswer(call ->
+                realMail.enviar(call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+            notices.process(FIRST_RUN);
+            notices.process(FIRST_RUN);
+            assertThat(transfer.get(6, TimeUnit.SECONDS)).contains(member.getEmail());
+            assertThat(statusOf(north.getId(), subscription)).isEqualTo("SENT");
+            verify(mail, times(1)).enviar(eq(member.getEmail()), anyString(), anyString());
+        }
+    }
+
+    private static void smtpReply(PrintWriter writer, String response) {
+        writer.print(response + "\r\n");
+        writer.flush();
     }
 
     private int fixtureSubscription(MockHttpSession staff, GlobalIdentity member, String name) throws Exception {

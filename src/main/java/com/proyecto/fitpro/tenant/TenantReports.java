@@ -43,10 +43,23 @@ class TenantReports {
         return store.plans(gym.id(), LocalDate.now(gym.timeZone()), page, size);
     }
 
-    public ResultPage<ClassStats> classes(String slug, int page, int size) {
+    public ResultPage<ClassStats> classes(String slug, int page, int size, ClassOrder order) {
         var gym = authorize(slug);
         validatePage(page, size);
-        return store.classes(gym.id(), page, size);
+        return store.classes(gym.id(), page, size, order);
+    }
+
+    public Contracts contracts(String slug, LocalDate from, LocalDate until, int page, int size) {
+        var gym = authorize(slug);
+        validatePage(page, size);
+        var today = LocalDate.now(gym.timeZone());
+        return store.contracts(gym.id(), today, Period.resolve(from, until, today), page, size);
+    }
+
+    public ResultPage<Notice> notices(String slug, NoticeStatus status, int page, int size) {
+        var gym = authorize(slug);
+        validatePage(page, size);
+        return store.notices(gym.id(), status, page, size);
     }
 
     private ActiveTenantResolver.ActiveTenant authorize(String slug) {
