@@ -71,6 +71,7 @@ type TenantPath =
   | `/classes?${string}`
   | `/subscriptions?${string}`
   | `/plans?${string}`
+  | `/workouts?${string}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}/${string}`
 

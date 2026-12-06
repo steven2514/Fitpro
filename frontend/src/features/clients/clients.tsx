@@ -1,3 +1,4 @@
+import { RelatedWorkouts } from '../workouts/workouts'
 import { SubscriptionHistory } from '../subscriptions/subscriptions'
 import { ConfirmProfileRemoval, membershipLabels, Pager, ProfileProblem, useProfileChanges, type Membership } from '../../shared/profiles'
 import { useState, type FormEvent, type ReactNode } from 'react'
@@ -105,6 +106,7 @@ function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
       <Pager {...subscriptions.data} change={setPage} />
     </> : <p className="empty-state">No hay suscripciones vigentes.</p>)}
     <SubscriptionHistory gym={gym} clientId={profile.id} />
+    <RelatedWorkouts gym={gym} client={profile.id} />
   </section>
 }
 

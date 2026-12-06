@@ -30,21 +30,27 @@ class WorkoutStore {
           AND m.role = 'MEMBER' AND m.status = 'ACTIVE' AND i.status = 'ACTIVE'
         """;
     private static final String WORKOUT_FIELDS = """
-        SELECT r.idRutina, r.idCliente, r.Entrenador_idEntrenador, r.nombre, r.objetivo, r.nivel
+        SELECT r.idRutina, r.idCliente, r.Entrenador_idEntrenador, r.nombre, r.objetivo, r.nivel,
+          (SELECT CONCAT_WS(' ', p.nombre, p.apellido) FROM cliente p
+           WHERE p.tenant_id = r.tenant_id AND p.idCliente = r.idCliente),
+          (SELECT e.nombre FROM entrenador e
+           WHERE e.tenant_id = r.tenant_id AND e.idEntrenador = r.Entrenador_idEntrenador)
         """;
     private static final String WORKOUTS = " FROM rutina r WHERE r.tenant_id = :tenant ";
     private static final String EXERCISE_FIELDS = """
-        SELECT e.idEjercicio, e.Rutina_idRutina, e.nombre, e.series, e.repeticiones, e.descanso_segundos, e.notas
+        SELECT e.idEjercicio, e.Rutina_idRutina, e.nombre, e.series, e.repeticiones, e.descanso_segundos, e.notas,
+               e.grupo_muscular, e.descripcion, e.orden
         """;
     private static final String EXERCISES = """
         FROM ejercicio e WHERE e.tenant_id = :tenant AND e.Rutina_idRutina = :workout
         """;
 
     private static final RowMapper<Workout> WORKOUT = (rs, row) -> new Workout(
-        rs.getInt(1), rs.getInt(2), rs.getObject(3, Integer.class), rs.getString(4), rs.getString(5), rs.getString(6)
+        rs.getInt(1), rs.getInt(2), rs.getObject(3, Integer.class), rs.getString(4), rs.getString(5), rs.getString(6),
+        rs.getString(7), rs.getString(8)
     );
     private static final RowMapper<Exercise> EXERCISE = (rs, row) -> new Exercise(
-        rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getString(7)
+        rs.getInt(1), rs.getInt(2), rs.getString(3), rs.getInt(4), rs.getInt(5), rs.getInt(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getObject(10, Integer.class)
     );
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -75,9 +81,21 @@ class WorkoutStore {
             scope(tenant).addValue("trainer", trainer), page, size);
     }
 
-    ResultPage<Workout> workouts(long tenant, Viewer viewer, Integer clientFilter, int page, int size) {
-        var params = workoutViewer(tenant, viewer).addValue("filter", clientFilter, Types.INTEGER);
-        return page(WORKOUT_FIELDS, visibleWorkouts(viewer) + " AND (:filter IS NULL OR r.idCliente = :filter)",
+    ResultPage<Workout> workouts(long tenant, Viewer viewer, Integer clientFilter, Integer trainerFilter, String query, String level, int page, int size) {
+        var params = workoutViewer(tenant, viewer).addValue("filter", clientFilter, Types.INTEGER)
+            .addValue("trainerFilter", trainerFilter, Types.INTEGER);
+        String from = visibleWorkouts(viewer)
+            + " AND (:filter IS NULL OR r.idCliente = :filter)"
+            + " AND (:trainerFilter IS NULL OR r.Entrenador_idEntrenador = :trainerFilter)";
+        if (!query.isEmpty()) {
+            from += " AND LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', r.nombre, r.objetivo))) > 0";
+            params.addValue("q", query);
+        }
+        if (!level.isEmpty()) {
+            from += " AND r.nivel = :level";
+            params.addValue("level", level);
+        }
+        return page(WORKOUT_FIELDS, from,
             " ORDER BY r.idRutina DESC ", WORKOUT, params, page, size);
     }
 
@@ -114,7 +132,7 @@ class WorkoutStore {
     }
 
     ResultPage<Exercise> exercises(long tenant, int workout, int page, int size) {
-        return page(EXERCISE_FIELDS, EXERCISES, " ORDER BY e.idEjercicio ", EXERCISE, workoutKey(tenant, workout),
+        return page(EXERCISE_FIELDS, EXERCISES, " ORDER BY e.orden IS NULL, e.orden, e.idEjercicio ", EXERCISE, workoutKey(tenant, workout),
             page, size);
     }
 
@@ -125,15 +143,17 @@ class WorkoutStore {
 
     int addExercise(long tenant, int workout, ExerciseDetails details) {
         return insert("""
-            INSERT INTO ejercicio (tenant_id, Rutina_idRutina, nombre, series, repeticiones, descanso_segundos, notas)
-            VALUES (:tenant, :workout, :nombre, :series, :repeticiones, :descanso, :notas)
+            INSERT INTO ejercicio (tenant_id, Rutina_idRutina, nombre, series, repeticiones, descanso_segundos, notas,
+                                    grupo_muscular, descripcion, orden)
+            VALUES (:tenant, :workout, :nombre, :series, :repeticiones, :descanso, :notas, :grupo, :descripcion, :orden)
             """, exerciseDetails(tenant, workout, details), "idEjercicio");
     }
 
     void updateExercise(long tenant, int workout, int id, ExerciseDetails details) {
         jdbc.update("""
             UPDATE ejercicio SET nombre = :nombre, series = :series, repeticiones = :repeticiones,
-                                 descanso_segundos = :descanso, notas = :notas
+                                 descanso_segundos = :descanso, notas = :notas,
+                                 grupo_muscular = :grupo, descripcion = :descripcion, orden = :orden
             WHERE tenant_id = :tenant AND Rutina_idRutina = :workout AND idEjercicio = :id
             """, exerciseDetails(tenant, workout, details).addValue("id", id));
     }
@@ -145,6 +165,63 @@ class WorkoutStore {
         if (rows == 0) {
             throw notFound();
         }
+    }
+
+    private static final String CATALOG_FIELDS = "SELECT id, nombre, grupo_muscular, descripcion, instrucciones ";
+    private static final String CATALOG = " FROM exercise_catalog WHERE tenant_id = :tenant ";
+    private static final RowMapper<CatalogEntry> CATALOG_ROW = (rs, row) ->
+        new CatalogEntry(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5));
+
+    ResultPage<CatalogEntry> catalog(long tenant, String query, String group, int page, int size) {
+        String from = CATALOG;
+        var params = scope(tenant);
+        if (!query.isEmpty()) {
+            from += " AND LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', nombre, descripcion, instrucciones))) > 0";
+            params.addValue("q", query);
+        }
+        if (!group.isEmpty()) {
+            from += " AND grupo_muscular = :group";
+            params.addValue("group", group);
+        }
+        return page(CATALOG_FIELDS, from, " ORDER BY nombre, id ", CATALOG_ROW, params, page, size);
+    }
+
+    CatalogEntry catalogEntry(long tenant, long id) {
+        return jdbc.query(CATALOG_FIELDS + CATALOG + " AND id = :id", scope(tenant).addValue("id", id), CATALOG_ROW)
+            .stream().findFirst().orElseThrow(WorkoutStore::catalogNotFound);
+    }
+
+    long createCatalog(long tenant, CatalogDetails details) {
+        var key = new GeneratedKeyHolder();
+        jdbc.update("""
+            INSERT INTO exercise_catalog (tenant_id, nombre, grupo_muscular, descripcion, instrucciones)
+            VALUES (:tenant, :nombre, :grupo, :descripcion, :instrucciones)
+            """, catalogParams(tenant, details), key, new String[]{"id"});
+        return Objects.requireNonNull(key.getKey()).longValue();
+    }
+
+    void updateCatalog(long tenant, long id, CatalogDetails details) {
+        jdbc.update("""
+            UPDATE exercise_catalog SET nombre = :nombre, grupo_muscular = :grupo, descripcion = :descripcion,
+                                        instrucciones = :instrucciones
+            WHERE tenant_id = :tenant AND id = :id
+            """, catalogParams(tenant, details).addValue("id", id));
+    }
+
+    void deleteCatalog(long tenant, long id) {
+        if (jdbc.update("DELETE FROM exercise_catalog WHERE tenant_id = :tenant AND id = :id",
+                scope(tenant).addValue("id", id)) == 0) {
+            throw catalogNotFound();
+        }
+    }
+
+    private static MapSqlParameterSource catalogParams(long tenant, CatalogDetails details) {
+        return scope(tenant).addValue("nombre", details.nombre().strip()).addValue("grupo", details.grupoMuscular().strip())
+            .addValue("descripcion", details.descripcion()).addValue("instrucciones", details.instrucciones());
+    }
+
+    private static ResponseStatusException catalogNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "El ejercicio no existe en el catálogo de este gimnasio");
     }
 
     private static String visibleWorkouts(Viewer viewer) {
@@ -179,7 +256,9 @@ class WorkoutStore {
     private static MapSqlParameterSource exerciseDetails(long tenant, int workout, ExerciseDetails details) {
         return workoutKey(tenant, workout).addValue("nombre", details.nombre().strip())
             .addValue("series", details.series()).addValue("repeticiones", details.repeticiones())
-            .addValue("descanso", details.descansoSegundos()).addValue("notas", details.instrucciones());
+            .addValue("descanso", details.descansoSegundos()).addValue("notas", details.instrucciones())
+            .addValue("grupo", details.grupoMuscular()).addValue("descripcion", details.descripcion())
+            .addValue("orden", details.orden(), Types.INTEGER);
     }
 
     private static MapSqlParameterSource workoutViewer(long tenant, Viewer viewer) {

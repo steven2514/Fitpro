@@ -197,6 +197,49 @@ class TenantWorkoutsIT {
     }
 
     @Test
+    void catalogoAisladoConservaCopiasEnRutinasYRespetaElOrden() throws Exception {
+        String catalog = WORKOUTS + "/catalog";
+        Map<String, Object> data = Map.of("nombre", "Sentadilla frontal", "grupoMuscular", "Piernas",
+            "descripcion", "Con carga anterior", "instrucciones", "Mantén el tronco vertical");
+        int template = created(write(post(catalog), northStaff, data));
+        int foreign = created(write(post(catalog), southStaff, data));
+        mvc.perform(get(catalog).session(northStaff).param("q", "carga").param("grupo", "piernas").param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(template));
+        mvc.perform(get(catalog + "/" + foreign).session(northStaff)).andExpect(status().isNotFound());
+        write(put(catalog + "/" + foreign), northStaff, data).andExpect(status().isNotFound());
+        write(delete(catalog + "/" + foreign), northStaff, Map.of()).andExpect(status().isNotFound());
+
+        var student = identity(north, MEMBER);
+        int workout = createWorkout(northStaff, client(northStaff, student), "Fuerza en casa");
+        var copy = Map.of("nombre", "Nombre de formulario", "series", 4, "repeticiones", 10, "descansoSegundos", 45,
+            "orden", 2, "catalogoId", template);
+        int item = created(write(post(exercises(workout)), northStaff, copy));
+        write(post(exercises(workout)), northStaff, Map.of("nombre", "Ajeno", "series", 3, "repeticiones", 10,
+            "descansoSegundos", 45, "catalogoId", foreign)).andExpect(status().isNotFound());
+        int first = created(write(post(exercises(workout)), northStaff, Map.of("nombre", "Preparación", "series", 1,
+            "repeticiones", 8, "descansoSegundos", 30, "orden", 1)));
+        write(delete(catalog + "/" + template), northStaff, Map.of()).andExpect(status().isNoContent());
+        var memberSession = login(student, north);
+        mvc.perform(get(exercises(workout)).session(memberSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(first))
+            .andExpect(jsonPath("$.items[1].id").value(item)).andExpect(jsonPath("$.items[1].nombre").value("Sentadilla frontal"))
+            .andExpect(jsonPath("$.items[1].grupoMuscular").value("Piernas"))
+            .andExpect(jsonPath("$.items[1].instrucciones").value("Mantén el tronco vertical"));
+        mvc.perform(get(catalog).session(memberSession)).andExpect(status().isForbidden());
+        mvc.perform(get(WORKOUTS).session(memberSession).param("q", "fuerza"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void entrenadoresPuedenConsultarCatalogoSinAdministrarlo() throws Exception {
+        var coach = identity(north, TRAINER);
+        var coachSession = login(coach, north);
+        mvc.perform(get(WORKOUTS + "/catalog").session(coachSession)).andExpect(status().isOk());
+        write(post(WORKOUTS + "/catalog"), coachSession, Map.of("nombre", "Remo", "grupoMuscular", "Espalda"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
     void elLegadoConservaSusRutinasYMySQLImpideVincularlasFueraDelAmbito() throws Exception {
         int northClient = client(northStaff, identity(north, MEMBER));
         int southTrainer = trainer(southStaff, identity(south, TRAINER));

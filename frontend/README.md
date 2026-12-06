@@ -53,3 +53,9 @@ Los cambios actualizan los indicadores y las fichas relacionadas del gimnasio se
 Desde el gimnasio activo, los gestores pueden crear y editar planes en COP, desactivarlos y contratar, renovar, cambiar o cancelar suscripciones. El listado filtra en MySQL por socio, plan, estado y vencimiento inclusivo. «Próxima a vencer» cubre los próximos cinco días de la zona horaria del gimnasio. El socio ve el catálogo activo y sus propios contratos. La ficha administrativa del socio incluye su historial paginado.
 
 Los importes son valores contratados. La elegibilidad de clases toma el beneficio contratado del periodo vigente. Cancelar o cambiar un plan afecta a nuevas altas y conserva las inscripciones ya confirmadas. El servidor verifica la fecha de fin esperada al renovar y sigue aplicando las reglas de concurrencia.
+
+## Rutinas y catálogo de ejercicios
+
+Los gestores asignan la rutina al socio al crearla y pueden asignar un entrenador si el socio es un alumno autorizado. Cada entrenador trabaja con sus alumnos activos y con sus propias rutinas. Los socios sólo consultan las que les corresponden. Las fichas de socios y entrenadores muestran rutinas asignadas.
+
+El catálogo tiene ámbito de gimnasio y sólo los gestores lo modifican. Se pueden reutilizar sus descripciones e instrucciones al añadir ejercicios. El servidor copia los campos desde el catálogo del gimnasio activo. Las rutinas conservan esa copia al editar o eliminar la plantilla. V11 agrega grupo muscular, descripción y orden opcionales a los ejercicios existentes. Las filas sin orden conservan su secuencia por identificador.
