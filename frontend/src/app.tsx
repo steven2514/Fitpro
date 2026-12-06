@@ -9,6 +9,7 @@ import { AcceptInvitation } from './features/clients/accept-invitation'
 import { Plans } from './features/subscriptions/plans'
 import { Subscriptions } from './features/subscriptions/subscriptions'
 import { Nutrition } from './features/wellness/nutrition'
+import { Reports } from './features/reports/reports'
 import { Progress } from './features/wellness/progress'
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
@@ -216,6 +217,7 @@ function GymWorkspace() {
       <Route path="clases/*" element={<Classes gym={gym} />} />
       <Route path="rutinas/*" element={<Workouts gym={gym} />} />
       <Route path="nutricion" element={<Nutrition gym={gym} />} />
+      <Route path="reportes" element={<Reports gym={gym} />} />
       <Route path="progreso/*" element={<Progress gym={gym} />} />
       <Route path="planes/*" element={<Plans gym={gym} />} />
       <Route path="suscripciones/*" element={<Subscriptions gym={gym} />} />
@@ -238,6 +240,7 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         <NavLink to={gymPath} end><LayoutDashboard size={18} />{management ? 'Dashboard' : 'Inicio'}</NavLink>
         {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
         {management && <NavLink to={`${gymPath}/entrenadores`}><Users size={18} />Entrenadores</NavLink>}
+        {management && <NavLink to={`${gymPath}/reportes`}><LayoutDashboard size={18} />Reportes</NavLink>}
         {gym.role === 'TRAINER' && <NavLink to={`${gymPath}/entrenadores/mi-perfil`}><Users size={18} />Mi ficha de entrenador</NavLink>}
         <NavLink to={`${gymPath}/clases`}><CalendarDays size={18} />{gym.role === 'TRAINER' ? 'Mis clases' : 'Clases'}</NavLink>
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/planes`}><CreditCard size={18} />Planes</NavLink>}

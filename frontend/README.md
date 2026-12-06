@@ -65,3 +65,13 @@ El catálogo tiene ámbito de gimnasio y sólo los gestores lo modifican. Se pue
 Nutrición trabaja con el plan individual del socio. Las comidas recomendadas incluyen calorías, macronutrientes y texto de recomendaciones y objetivos. Los propietarios y administradores seleccionan una ficha antes de consultar o modificar ese plan. El socio consulta sus propias recomendaciones y registra peso y estatura. El historial y los gráficos se construyen con las mediciones devueltas por la API.
 
 El socio concede y revoca acceso por correo, propósito y plazo. Los entrenadores abren el progreso compartido desde un alumno asignado, y el servidor verifica la relación y el consentimiento en cada lectura. La vista comprueba el acceso cada cinco segundos mientras está activa. La revocación en otra pestaña del mismo navegador también solicita una comprobación inmediata. Los datos físicos quedan fuera de los listados operativos y reportes.
+
+## Reportes y avisos administrativos
+
+La ruta del gimnasio termina en `/reportes` y requiere una membresía activa `GYM_OWNER` o `GYM_ADMIN`. Las consultas y descargas usan la sesión global y `X-Fortiva-Tenant`. No incluyen mediciones, nutrición, destinatarios ni contenido de mensajes.
+
+- Crecimiento e importes contratados se filtran por fecha de alta y fecha de inicio, respectivamente. La interfaz incluye la fecha final y la API recibe `hasta` exclusiva. El corte usa la zona horaria del gimnasio.
+- Los estados de suscripción y la ocupación son una foto al día del corte. Los vencimientos próximos son un subconjunto de las suscripciones vigentes. El importe contratado usa el valor persistido, aunque el contrato haya vencido o se haya cancelado. El módulo no registra cobros.
+- El CSV ofrece resumen, altas, planes, clases y suscripciones. Los reportes paginados exportan la página visible o la primera página de hasta 100 filas cuando se elige otro reporte en el selector.
+- `GET /api/v1/reports/subscriptions` devuelve los estados al corte y una página de importes por plan para el periodo. `GET /api/v1/reports/classes` admite `orden=POPULARITY|OCCUPANCY`.
+- `GET /api/v1/reports/notices` admite filtro por `estado` y paginación. `SENT` significa aceptación por el servidor SMTP. La aplicación no reenvía automáticamente entregas inciertas. Para revisar `SENDING` y `UNCONFIRMED`, consulta [el procedimiento de conciliación](../docs/tenant-isolation-audit.md).

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -82,6 +83,39 @@ class TenantReportStore {
             (rs, row) -> new MonthlyGrowth(rs.getString(1), rs.getLong(2)));
     }
 
+    Contracts contracts(long tenant, LocalDate today, Period period, int page, int size) {
+        var params = scope(tenant).addValue("today", today).addValue("noticeUntil", today.plusDays(EXPIRY_NOTICE_DAYS))
+            .addValue("from", period.desde()).addValue("until", period.hastaExclusivo());
+        var states = jdbc.queryForObject("""
+            SELECT
+              COUNT(CASE WHEN s.estado = 'ACTIVA' AND s.fecha_inicio <= :today AND s.fecha_fin > :today THEN 1 END),
+              COUNT(CASE WHEN s.estado = 'ACTIVA' AND s.fecha_inicio <= :today AND s.fecha_fin > :today
+                AND s.fecha_fin <= :noticeUntil THEN 1 END),
+              COUNT(CASE WHEN s.estado = 'VENCIDA' OR (s.estado = 'ACTIVA' AND s.fecha_fin <= :today) THEN 1 END),
+              COUNT(CASE WHEN s.estado = 'CANCELADA' THEN 1 END)
+            FROM suscripcion s WHERE s.tenant_id = :tenant
+            """, params, (rs, row) -> new SubscriptionStats(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
+        String contracted = """
+            FROM suscripcion s JOIN plan_suscripcion p ON p.tenant_id = s.tenant_id AND p.idPlan = s.idPlan
+            WHERE s.tenant_id = :tenant AND s.fecha_inicio >= :from AND s.fecha_inicio < :until
+            """;
+        var plans = page("SELECT p.idPlan, p.nombre, COUNT(*), SUM(s.importe_contratado) " + contracted
+                + " GROUP BY p.idPlan, p.nombre ORDER BY p.nombre, p.idPlan ",
+            "SELECT COUNT(DISTINCT p.idPlan) " + contracted, params, page, size,
+            (rs, row) -> new PlanContracts(rs.getInt(1), rs.getString(2), rs.getLong(3), rs.getBigDecimal(4)));
+        return new Contracts(period, states, plans);
+    }
+
+    ResultPage<Notice> notices(long tenant, NoticeStatus status, int page, int size) {
+        String filter = " FROM tenant_expiry_notice WHERE tenant_id = :tenant"
+            + (status == null ? "" : " AND status = :status");
+        var params = scope(tenant).addValue("status", status == null ? null : status.name());
+        return page("SELECT id, expires_on, status, created_at, finished_at " + filter + " ORDER BY id DESC ",
+            "SELECT COUNT(*) " + filter, params, page, size, (rs, row) -> new Notice(rs.getLong(1),
+                rs.getObject(2, LocalDate.class), NoticeStatus.valueOf(rs.getString(3)),
+                rs.getObject(4, LocalDateTime.class), rs.getObject(5, LocalDateTime.class)));
+    }
+
     ResultPage<PlanStats> plans(long tenant, LocalDate today, int page, int size) {
         return page("SELECT p.idPlan, p.nombre, p.activo, COALESCE(totals.vigentes,0) " + PLAN_STATS + " ORDER BY p.idPlan ",
             "SELECT COUNT(*) FROM plan_suscripcion WHERE tenant_id = :tenant",
@@ -89,11 +123,13 @@ class TenantReportStore {
             (rs, row) -> new PlanStats(rs.getInt(1), rs.getString(2), rs.getBoolean(3), rs.getLong(4)));
     }
 
-    ResultPage<ClassStats> classes(long tenant, int page, int size) {
+    ResultPage<ClassStats> classes(long tenant, int page, int size, ClassOrder order) {
+        String sorting = order == ClassOrder.POPULARITY ? "inscritos DESC, "
+            : order == ClassOrder.OCCUPANCY ? "COALESCE(totals.inscritos / NULLIF(c.capacidad, 0), 0) DESC, " : "";
         return page("""
             SELECT c.idClase, c.nombre, c.dia_semana, TIME_FORMAT(c.hora,'%H:%i'), c.capacidad,
-              COALESCE(totals.inscritos,0)
-            """ + CLASS_STATS + " ORDER BY c.idClase ",
+              COALESCE(totals.inscritos,0) AS inscritos
+            """ + CLASS_STATS + " ORDER BY " + sorting + "c.idClase ",
             "SELECT COUNT(*) FROM clase WHERE tenant_id = :tenant", scope(tenant), page, size,
             (rs, row) -> new ClassStats(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4),
                 rs.getInt(5), rs.getLong(6), percentage(rs.getLong(6), rs.getInt(5))));

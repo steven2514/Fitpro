@@ -84,3 +84,10 @@ export function tenantRequest<T>(tenant: string, path: TenantPath, options: Requ
   if (!tenant.trim()) throw new Error('Se requiere un gimnasio confirmado')
   return request<T>(path, options, tenant)
 }
+
+export async function tenantCsv(tenant: string, path: `/reports/export?${string}`, signal: AbortSignal) {
+  if (!tenant.trim()) throw new Error('Se requiere un gimnasio confirmado')
+  const response = await fetchResponse(path, { signal, headers: { Accept: 'text/csv', 'X-Fortiva-Tenant': tenant } })
+  if (!response.headers.get('content-type')?.startsWith('text/csv')) throw new Error('El reporte no está en formato CSV')
+  return response.blob()
+}

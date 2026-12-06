@@ -51,21 +51,38 @@ class TenantReportsController {
 
     @GetMapping("/classes")
     ResultPage<ClassStats> classes(HttpServletRequest request, @RequestParam(defaultValue = "0") int page,
-                                  @RequestParam(defaultValue = "20") int size) {
-        return reports.classes(gym(request), page, size);
+                                  @RequestParam(defaultValue = "20") int size,
+                                  @RequestParam(required = false) ClassOrder orden) {
+        return reports.classes(gym(request), page, size, orden);
+    }
+
+    @GetMapping("/subscriptions")
+    Contracts contracts(HttpServletRequest request,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate desde,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate hasta,
+                        @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return reports.contracts(gym(request), desde, hasta, page, size);
+    }
+
+    @GetMapping("/notices")
+    ResultPage<Notice> notices(HttpServletRequest request, @RequestParam(required = false) NoticeStatus estado,
+                              @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return reports.notices(gym(request), estado, page, size);
     }
 
     @GetMapping("/export")
     ResponseEntity<String> export(HttpServletRequest request, @RequestParam ExportType tipo,
                                   @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate desde,
                                   @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate hasta,
-                                  @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) {
+                                  @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size,
+                                  @RequestParam(required = false) ClassOrder orden) {
         String slug = gym(request);
         String csv = switch (tipo) {
             case DASHBOARD -> dashboardCsv(reports.dashboard(slug, desde, hasta));
             case GROWTH -> growthCsv(reports.growth(slug, desde, hasta));
             case PLANS -> plansCsv(reports.plans(slug, page, size));
-            case CLASSES -> classesCsv(reports.classes(slug, page, size));
+            case CLASSES -> classesCsv(reports.classes(slug, page, size, orden));
+            case SUBSCRIPTIONS -> contractsCsv(reports.contracts(slug, desde, hasta, page, size));
         };
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"fortiva-"
@@ -103,6 +120,21 @@ class TenantReportsController {
         row(csv, "claseId", "clase", "diaSemana", "hora", "capacidad", "inscritos", "ocupacionPorcentaje");
         data.items().forEach(item -> row(csv, item.claseId(), item.clase(), item.diaSemana(), item.hora(),
             item.capacidad(), item.inscritos(), item.ocupacionPorcentaje()));
+        return csv.toString();
+    }
+
+    private static String contractsCsv(Contracts data) {
+        var csv = new StringBuilder();
+        row(csv, "desde", "hastaExclusivo", "planId", "plan", "contratos", "importeContratadoCop",
+            "vigentesAlCorte", "proximasAlCorte", "vencidasAlCorte", "canceladasAlCorte");
+        var states = data.estados();
+        if (data.planes().items().isEmpty()) {
+            row(csv, data.periodo().desde(), data.periodo().hastaExclusivo(), null, null, null, null,
+                states.vigentes(), states.proximas(), states.vencidas(), states.canceladas());
+        }
+        data.planes().items().forEach(item -> row(csv, data.periodo().desde(), data.periodo().hastaExclusivo(),
+            item.planId(), item.nombre(), item.contratos(), item.importeContratadoCop(),
+            states.vigentes(), states.proximas(), states.vencidas(), states.canceladas()));
         return csv.toString();
     }
 

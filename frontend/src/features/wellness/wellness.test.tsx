@@ -95,3 +95,18 @@ it('replaces private data when a trainer loses consent', async () => {
   expect(screen.queryByText('Historial de mediciones')).toBeNull()
   expect(JSON.stringify(query.getQueryData(['gym', 'norte', 'wellness', 'measurements', 4, 0]))).not.toContain('pesoKg')
 })
+
+it('revalidates consent periodically and evicts the trainer history after leaving the screen', async () => {
+  let allowed = true
+  const { fetcher, query } = mount('/app/g/norte/progreso/compartido/4', 'TRAINER', () =>
+    allowed ? page([stats]) : new Response(null, { status: 404 }),
+  )
+  await screen.findByText('Historial de mediciones')
+  allowed = false
+  await screen.findByText(/El progreso compartido no está disponible/, {}, { timeout: 7000 })
+  const key = ['gym', 'norte', 'wellness', 'measurements', 4, 0]
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/progress/clients/4')).length).toBeGreaterThanOrEqual(2)
+  expect(JSON.stringify(query.getQueryData(key))).not.toContain('pesoKg')
+  cleanup()
+  await vi.waitFor(() => expect(query.getQueryData(key)).toBeUndefined())
+}, 10000)

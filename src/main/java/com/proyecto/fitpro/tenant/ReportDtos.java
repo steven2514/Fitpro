@@ -5,6 +5,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -14,7 +15,14 @@ final class ReportDtos {
 
     private ReportDtos() {}
 
-    enum ExportType { DASHBOARD, GROWTH, PLANS, CLASSES }
+    enum ExportType { DASHBOARD, GROWTH, PLANS, CLASSES, SUBSCRIPTIONS }
+    enum NoticeStatus { PENDING, SENDING, SENT, UNCONFIRMED, DISCARDED }
+    enum ClassOrder { POPULARITY, OCCUPANCY }
+    record SubscriptionStats(long vigentes, long proximas, long vencidas, long canceladas) {}
+    record PlanContracts(int planId, String nombre, long contratos, BigDecimal importeContratadoCop) {}
+    record Contracts(Period periodo, SubscriptionStats estados, OperationalProfileDtos.ResultPage<PlanContracts> planes) {}
+    record Notice(long id, LocalDate vencimiento, NoticeStatus estado, LocalDateTime creadoUtc,
+                  LocalDateTime finalizadoUtc) {}
 
     record Period(LocalDate desde, LocalDate hastaExclusivo) {
 

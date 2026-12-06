@@ -130,6 +130,10 @@ form > input { margin-bottom: 1.2rem; }
 .bar-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .5rem; }
 .bar-track { margin-top: .35rem; height: .65rem; border-radius: 1rem; background: var(--background); overflow: hidden; }
 .bar-track div { height: 100%; background: var(--accent); border-radius: inherit; }
+.interactive-report button { display: block; width: 100%; text-align: start; }
+.interactive-report .bar-label { flex-wrap: wrap; overflow-wrap: anywhere; }
+.interactive-report .bar-track, .interactive-report .bar-track > span { display: block; }
+.interactive-report .bar-track > span { height: 100%; background: var(--accent); border-radius: inherit; }
 .empty-state { color: var(--muted); }
 .report-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .report-pager .secondary { min-height: 2.75rem; }
