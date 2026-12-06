@@ -25,10 +25,10 @@ class TenantPlansSubscriptions {
         this.store = store;
     }
 
-    public ResultPage<PlanView> plans(String slug, int page, int size) {
+    public ResultPage<PlanView> plans(String slug, boolean activeOnly, int page, int size) {
         var gym = resolveViewer(slug);
         validatePage(page, size);
-        return store.plans(gym.id(), gym.role() == MEMBER, page, size);
+        return store.plans(gym.id(), activeOnly || gym.role() == MEMBER, page, size);
     }
 
     public PlanView plan(String slug, int id) {
@@ -56,11 +56,17 @@ class TenantPlansSubscriptions {
         return store.plan(tenant, id, false);
     }
 
-    public ResultPage<SubscriptionView> subscriptions(String slug, Integer client, boolean currentOnly, int page, int size) {
+    public ResultPage<SubscriptionView> subscriptions(String slug, Integer client, Filters filters, int page, int size) {
         var gym = resolveViewer(slug);
         validatePage(page, size);
         Integer visibleClient = gym.role() == MEMBER ? ownClient(gym.id()) : client;
-        return store.subscriptions(gym.id(), visibleClient, today(gym), currentOnly, page, size);
+        if ((visibleClient != null && visibleClient < 1) || (filters.planId() != null && filters.planId() < 1)
+                || (filters.from() != null && filters.to() != null && filters.from().isAfter(filters.to()))
+                || (filters.from() != null && !supportedDate(filters.from()))
+                || (filters.to() != null && !supportedDate(filters.to()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtros de suscripciones no válidos");
+        }
+        return store.subscriptions(gym.id(), visibleClient, today(gym), filters, page, size);
     }
 
     public SubscriptionView subscription(String slug, int id) {
@@ -174,6 +180,10 @@ class TenantPlansSubscriptions {
             throw denied();
         }
         return gym;
+    }
+
+    private static boolean supportedDate(LocalDate date) {
+        return date.getYear() >= 1000 && date.getYear() <= 9999;
     }
 
     private static LocalDate today(ActiveTenantResolver.ActiveTenant gym) {

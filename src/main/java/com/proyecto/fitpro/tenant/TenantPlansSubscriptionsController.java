@@ -3,6 +3,8 @@ package com.proyecto.fitpro.tenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,9 +24,10 @@ class TenantPlansSubscriptionsController {
     }
 
     @GetMapping("/plans")
-    ResultPage<PlanView> plans(HttpServletRequest request, @RequestParam(defaultValue = "0") int page,
+    ResultPage<PlanView> plans(HttpServletRequest request, @RequestParam(defaultValue = "false") boolean soloActivos,
+                               @RequestParam(defaultValue = "0") int page,
                                @RequestParam(defaultValue = "20") int size) {
-        return plans.plans(gym(request), page, size);
+        return plans.plans(gym(request), soloActivos, page, size);
     }
 
     @GetMapping("/plans/{id}")
@@ -51,9 +54,13 @@ class TenantPlansSubscriptionsController {
     @GetMapping("/subscriptions")
     ResultPage<SubscriptionView> subscriptions(HttpServletRequest request, @RequestParam(required = false) Integer clienteId,
                                                @RequestParam(defaultValue = "false") boolean vigente,
+                                               @RequestParam(required = false) Integer planId,
+                                               @RequestParam(required = false) FilterStatus estado,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate venceDesde,
+                                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate venceHasta,
                                                @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "20") int size) {
-        return plans.subscriptions(gym(request), clienteId, vigente, page, size);
+        return plans.subscriptions(gym(request), clienteId, new Filters(vigente, planId, estado, venceDesde, venceHasta), page, size);
     }
 
     @GetMapping("/subscriptions/{id}")

@@ -47,3 +47,9 @@ Los listados de ambos módulos usan DTO mínimos. Los datos de contacto se reser
 El calendario muestra horarios semanales recurrentes en la zona del gimnasio. El listado y el calendario comparten búsqueda por clase, descripción o entrenador, filtro por día y disponibilidad, y paginación del servidor. Los gestores asignan entrenadores activos y gestionan inscripciones. Cada entrenador consulta únicamente sus clases y participantes. Los socios ven y modifican su propia inscripción. El servidor confirma el beneficio de clases, vigencia y cupos dentro de la transacción de alta. La vista de elegibilidad es informativa.
 
 Los cambios actualizan los indicadores y las fichas relacionadas del gimnasio seleccionado. Un 409 refresca los cupos y verifica el contexto sin repetir la escritura.
+
+## Planes y suscripciones
+
+Desde el gimnasio activo, los gestores pueden crear y editar planes en COP, desactivarlos y contratar, renovar, cambiar o cancelar suscripciones. El listado filtra en MySQL por socio, plan, estado y vencimiento inclusivo. «Próxima a vencer» cubre los próximos cinco días de la zona horaria del gimnasio. El socio ve el catálogo activo y sus propios contratos. La ficha administrativa del socio incluye su historial paginado.
+
+Los importes son valores contratados. La elegibilidad de clases toma el beneficio contratado del periodo vigente. Cancelar o cambiar un plan afecta a nuevas altas y conserva las inscripciones ya confirmadas. El servidor verifica la fecha de fin esperada al renovar y sigue aplicando las reglas de concurrencia.

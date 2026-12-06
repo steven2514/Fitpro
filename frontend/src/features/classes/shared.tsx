@@ -38,27 +38,27 @@ export function useClassChanges(gym: string) {
 
 export interface Choice { id: number; label: string }
 
-export function ProfilePicker({ gym, kind, selected, onChange, disabled = false }: {
-  gym: Gym; kind: 'trainer' | 'client'; selected: Choice | null; onChange: (choice: Choice | null) => void; disabled?: boolean
+export function ProfilePicker({ gym, kind, selected, onChange, disabled = false, legend, includeInactive = false }: {
+  gym: Gym; kind: 'trainer' | 'client'; selected: Choice | null; onChange: (choice: Choice | null) => void; disabled?: boolean; legend?: string; includeInactive?: boolean
 }) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState({ q: '', page: 0 })
   const trainer = kind === 'trainer'
   const people = useQuery({
-    queryKey: ['gym', gym.slug, trainer ? 'trainers' : 'clients', 'class-picker', filter],
+    queryKey: ['gym', gym.slug, trainer ? 'trainers' : 'clients', 'class-picker', filter, includeInactive],
     queryFn: async ({ signal }) => {
       if (trainer) {
         const data = await listTrainers(gym.slug, filter.q, 'ACTIVE', filter.page, signal)
         return { ...data, items: data.items.map(row => ({ id: row.id, label: row.nombre })) }
       }
-      const data = await listClients(gym.slug, filter.q, 'ACTIVE', filter.page, signal)
+      const data = await listClients(gym.slug, filter.q, includeInactive ? '' : 'ACTIVE', filter.page, signal)
       return { ...data, items: data.items.map(row => ({ id: row.id, label: `${row.nombre} ${row.apellido}` })) }
     },
   })
   const choices = people.data?.items ?? []
   const options = selected && !choices.some(row => row.id === selected.id) ? [selected, ...choices] : choices
   return <fieldset className="class-picker" disabled={disabled}>
-    <legend>{trainer ? 'Entrenador asignado' : 'Socio que quieres inscribir'}</legend>
+    <legend>{legend ?? (trainer ? 'Entrenador asignado' : 'Socio que quieres inscribir')}</legend>
     <div className="class-picker-search">
       <input type="search" aria-label={trainer ? 'Buscar entrenador' : 'Buscar socio'} maxLength={100}
         value={search} onChange={event => setSearch(event.target.value)}
