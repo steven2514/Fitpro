@@ -317,6 +317,46 @@ class TenantClassesIT {
     }
 
     @Test
+    void filtraSuscripcionesPorSocioPlanEstadoYVencimientoEnSuGimnasio() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int first = client(northStaff, member);
+        int second = client(northStaff, identity(north, MEMBER));
+        int foreign = client(southStaff, identity(south, MEMBER));
+        int plan = plan(northStaff, "Filtro Norte", true);
+        int near = contract(northStaff, first, plan);
+        int expired = contract(northStaff, second, plan);
+        contract(southStaff, foreign, plan(southStaff, "Filtro Sur", true));
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        LocalDate expiry = today.plusDays(5);
+        jdbc.update("UPDATE suscripcion SET fecha_fin = ? WHERE idSuscripcion = ?", expiry, near);
+        jdbc.update("UPDATE suscripcion SET fecha_inicio = ?, fecha_fin = ? WHERE idSuscripcion = ?",
+            today.minusDays(10), today, expired);
+
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff).param("clienteId", String.valueOf(first))
+                .param("planId", String.valueOf(plan)).param("estado", "PROXIMA").param("size", "1")
+                .param("venceDesde", expiry.toString()).param("venceHasta", expiry.toString()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(near)).andExpect(jsonPath("$.items[0].proximaAVencer").value(true))
+            .andExpect(jsonPath("$.items[0].vigente").value(true));
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff).param("estado", "VENCIDA"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(expired));
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff).param("venceDesde", expiry.toString()).param("venceHasta", today.toString()))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(SUBSCRIPTIONS).session(southStaff).param("planId", String.valueOf(plan)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(SUBSCRIPTIONS).session(login(member, north)).param("clienteId", String.valueOf(second)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(near));
+        write(post(SUBSCRIPTIONS + "/" + near + "/cancel"), northStaff, Map.of()).andExpect(status().isNoContent());
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff).param("estado", "CANCELADA"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(near))
+            .andExpect(jsonPath("$.items[0].vigente").value(false));
+    }
+
+    @Test
     void renuevaVenceYConservaLosBeneficiosContratadosSinRegistrarPagos() throws Exception {
         GlobalIdentity member = identity(north, MEMBER);
         int client = client(northStaff, member);

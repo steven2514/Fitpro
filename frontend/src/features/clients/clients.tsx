@@ -1,3 +1,4 @@
+import { SubscriptionHistory } from '../subscriptions/subscriptions'
 import { ConfirmProfileRemoval, membershipLabels, Pager, ProfileProblem, useProfileChanges, type Membership } from '../../shared/profiles'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -103,6 +104,7 @@ function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
       </li>)}</ul>
       <Pager {...subscriptions.data} change={setPage} />
     </> : <p className="empty-state">No hay suscripciones vigentes.</p>)}
+    <SubscriptionHistory gym={gym} clientId={profile.id} />
   </section>
 }
 

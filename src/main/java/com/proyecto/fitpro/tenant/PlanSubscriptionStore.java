@@ -22,13 +22,17 @@ class PlanSubscriptionStore {
         SELECT idPlan, nombre, descripcion, precio_mensual, duracion_dias, beneficios, incluye_clases, destacado, activo
         """;
     private static final String PLANS = " FROM plan_suscripcion WHERE tenant_id = :tenant ";
+    private static final String CURRENT = "s.estado = 'ACTIVA' AND s.fecha_inicio <= :today AND s.fecha_fin > :today";
+    private static final String NEAR_EXPIRY = CURRENT + " AND s.fecha_fin <= :noticeUntil";
+
     private static final String SUBSCRIPTION_FIELDS = """
         SELECT s.idSuscripcion, s.idCliente, s.idPlan, p.nombre, s.fecha_inicio, s.fecha_fin,
                CASE WHEN s.estado = 'ACTIVA' AND s.fecha_fin <= :today THEN 'VENCIDA' ELSE s.estado END,
-               s.importe_contratado, s.incluye_clases_contratado
-        """;
+               s.importe_contratado, s.incluye_clases_contratado, CONCAT_WS(' ', c.nombre, c.apellido),
+        """ + CURRENT + ", " + NEAR_EXPIRY + " ";
     private static final String SUBSCRIPTIONS = """
         FROM suscripcion s JOIN plan_suscripcion p ON p.idPlan = s.idPlan AND p.tenant_id = s.tenant_id
+        JOIN cliente c ON c.idCliente = s.idCliente AND c.tenant_id = s.tenant_id
         WHERE s.tenant_id = :tenant AND (:client IS NULL OR s.idCliente = :client)
         """;
     private static final String CURRENCY = "COP";
@@ -37,7 +41,8 @@ class PlanSubscriptionStore {
         rs.getBoolean(9), CURRENCY);
     private static final RowMapper<SubscriptionView> SUBSCRIPTION_ROW = (rs, row) -> new SubscriptionView(rs.getInt(1),
         rs.getInt(2), rs.getInt(3), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class),
-        Status.valueOf(rs.getString(7)), rs.getLong(8), rs.getBoolean(9), CURRENCY);
+        Status.valueOf(rs.getString(7)), rs.getLong(8), rs.getBoolean(9), CURRENCY,
+        rs.getString(10), rs.getBoolean(11), rs.getBoolean(12));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -83,12 +88,33 @@ class PlanSubscriptionStore {
         jdbc.update("UPDATE plan_suscripcion SET activo = FALSE WHERE tenant_id = :tenant AND idPlan = :id", key(tenant, id));
     }
 
-    ResultPage<SubscriptionView> subscriptions(long tenant, Integer client, LocalDate today, boolean currentOnly, int page, int size) {
-        String from = currentOnly
-            ? SUBSCRIPTIONS + " AND s.estado = 'ACTIVA' AND s.fecha_inicio <= :today AND s.fecha_fin > :today"
-            : SUBSCRIPTIONS;
-        return page(SUBSCRIPTION_FIELDS, from, " ORDER BY s.idSuscripcion DESC ", SUBSCRIPTION_ROW,
-            subscriptionScope(tenant, client, today), page, size);
+    ResultPage<SubscriptionView> subscriptions(long tenant, Integer client, LocalDate today, Filters filters, int page, int size) {
+        String from = SUBSCRIPTIONS;
+        var params = subscriptionScope(tenant, client, today);
+        if (filters.currentOnly()) {
+            from += " AND " + CURRENT;
+        }
+        if (filters.status() != null) {
+            from += " AND " + switch (filters.status()) {
+                case VIGENTE -> CURRENT;
+                case PROXIMA -> NEAR_EXPIRY;
+                case CANCELADA -> "s.estado = 'CANCELADA'";
+                case VENCIDA -> "(s.estado = 'VENCIDA' OR (s.estado = 'ACTIVA' AND s.fecha_fin <= :today))";
+            };
+        }
+        if (filters.planId() != null) {
+            from += " AND s.idPlan = :plan";
+            params.addValue("plan", filters.planId());
+        }
+        if (filters.from() != null) {
+            from += " AND s.fecha_fin >= :expiryFrom";
+            params.addValue("expiryFrom", filters.from());
+        }
+        if (filters.to() != null) {
+            from += " AND s.fecha_fin <= :expiryTo";
+            params.addValue("expiryTo", filters.to());
+        }
+        return page(SUBSCRIPTION_FIELDS, from, " ORDER BY s.idSuscripcion DESC ", SUBSCRIPTION_ROW, params, page, size);
     }
 
     SubscriptionView subscription(long tenant, int id, Integer client, LocalDate today) {
@@ -202,7 +228,8 @@ class PlanSubscriptionStore {
     }
 
     private static MapSqlParameterSource subscriptionScope(long tenant, Integer client, LocalDate today) {
-        return scope(tenant).addValue("client", client, Types.INTEGER).addValue("today", today);
+        return scope(tenant).addValue("client", client, Types.INTEGER).addValue("today", today)
+            .addValue("noticeUntil", today.plusDays(ReportDtos.EXPIRY_NOTICE_DAYS));
     }
 
     private static MapSqlParameterSource key(long tenant, int id) {
