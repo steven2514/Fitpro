@@ -83,3 +83,11 @@ La portada del gimnasio muestra un panel exclusivo de `TRAINER`, con acceso a la
 - Los alumnos se cuentan una sola vez y requieren membresía e identidad activas. Las inscripciones se cuentan por clase, por lo que una misma persona puede figurar en varias. Las rutinas se cuentan únicamente si están asignadas al entrenador y siguen siendo visibles según las reglas del módulo.
 - `/alumnos` usa la lista autorizada y paginada del perfil propio. La gestión de rutinas remite a sus flujos existentes. El progreso se consulta en una vista aparte que exige consentimiento vigente, revalida el acceso y descarta el historial al salir.
 - Los informes administrativos, las suscripciones y los planes permanecen restringidos. El cambio de gimnasio descarta las consultas privadas del contexto anterior.
+
+## Panel del socio
+
+La portada del gimnasio y `/mi-perfil` tienen vistas exclusivas para `MEMBER`. `GET /api/v1/clients/me/dashboard` y `GET /api/v1/clients/me` resuelven al socio desde la sesión y el gimnasio confirmado. La portada no devuelve correo, teléfono ni identificadores de identidad. La ficha personal muestra únicamente nombre, contacto y estado de la membresía.
+
+- Los días restantes se calculan desde la fecha local del gimnasio hasta la fecha de fin exclusiva. El aviso de vencimiento usa la ventana de cinco días de suscripciones. El acceso a clases refleja el beneficio contratado y el texto de otros beneficios usa el catálogo del plan, incluso si el gimnasio dejó de ofrecerlo.
+- Las próximas clases corresponden a las siguientes ocurrencias de los horarios recurrentes en los que consta una inscripción propia. La portada enlaza al detalle para consultar o cancelar la inscripción.
+- Las vistas previas reutilizan las consultas propias de rutinas, nutrición y mediciones. El enlace de una rutina lleva al encabezado de ejercicios. La ficha enlaza al control de consentimiento existente y los datos privados se purgan cuando cambia el gimnasio o se pierde el acceso.

@@ -8,7 +8,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 
 import static com.proyecto.fitpro.tenant.OperationalProfileDtos.*;
 import static com.proyecto.fitpro.tenant.TenantMembership.Role.*;
@@ -22,13 +24,15 @@ class OperationalProfiles {
 
     private final TenantClassStore classes;
     private final WorkoutStore workouts;
+    private final PlanSubscriptionStore subscriptions;
 
     OperationalProfiles(ActiveTenantResolver resolver, OperationalProfileStore store,
-                        TenantClassStore classes, WorkoutStore workouts) {
+                        TenantClassStore classes, WorkoutStore workouts, PlanSubscriptionStore subscriptions) {
         this.resolver = resolver;
         this.store = store;
         this.classes = classes;
         this.workouts = workouts;
+        this.subscriptions = subscriptions;
     }
 
     public ResultPage<ClientSummary> clients(String slug, String query, TenantMembership.Status status, int page, int size) {
@@ -46,6 +50,34 @@ class OperationalProfiles {
         return store.client(gym.id(), id, viewer(gym.role(), MEMBER));
     }
 
+    public MemberProfile memberProfile(String slug) {
+        var profile = ownMember(resolver.resolve(slug));
+        return new MemberProfile(profile.nombre(), profile.apellido(), profile.email(), profile.telefono(),
+            profile.fechaRegistro(), profile.estadoMembresia());
+    }
+
+    public MemberDashboard memberDashboard(String slug) {
+        var gym = resolver.resolve(slug);
+        var profile = ownMember(gym);
+        var now = ZonedDateTime.now(gym.timeZone());
+        var today = now.toLocalDate();
+        var subscription = subscriptions.currentSubscription(gym.id(), profile.id(), today)
+            .map(current -> {
+                var plan = subscriptions.plan(gym.id(), current.planId(), false);
+                return new MemberSubscription(current.id(), current.plan(), plan.beneficios(), current.incluyeClases(),
+                    current.fechaFin(), ChronoUnit.DAYS.between(today, current.fechaFin()), current.proximaAVencer());
+            }).orElse(null);
+        return new MemberDashboard(profile.nombre(), subscription,
+            upcoming(classes.nextEnrolled(gym.id(), profile.id(), today.getDayOfWeek(), now.toLocalTime()), now));
+    }
+
+    private ClientProfile ownMember(ActiveTenantResolver.ActiveTenant gym) {
+        if (gym.role() != MEMBER) {
+            throw new AccessDeniedException("Acceso reservado al socio");
+        }
+        return store.ownClient(gym.id(), ActiveTenantResolver.requirePrincipal().identityId());
+    }
+
     public TrainerProfile ownTrainer(String slug) {
         var gym = resolver.resolve(slug);
         long identity = ActiveTenantResolver.requirePrincipal().identityId();
@@ -60,14 +92,18 @@ class OperationalProfiles {
         var today = now.toLocalDate();
         var time = now.toLocalTime();
         var totals = classes.assignedTotals(gym.id(), trainer);
-        var next = classes.nextAssigned(gym.id(), trainer, today.getDayOfWeek(), time).stream()
-            .map(entry -> {
-                var date = today.with(TemporalAdjusters.nextOrSame(entry.diaSemana()));
-                return new UpcomingClass(date.equals(today) && entry.hora().isBefore(time) ? date.plusWeeks(1) : date,
-                    entry);
-            }).toList();
+        var next = upcoming(classes.nextAssigned(gym.id(), trainer, today.getDayOfWeek(), time), now);
         return new TrainerDashboard(today, workouts.studentCount(gym.id(), trainer), totals.classes(),
             totals.enrollments(), workouts.trainerWorkoutCount(gym.id(), trainer), next);
+    }
+
+    private static List<UpcomingClass> upcoming(List<ClassDtos.Scheduled> entries, ZonedDateTime now) {
+        var today = now.toLocalDate();
+        return entries.stream().map(entry -> {
+            var date = today.with(TemporalAdjusters.nextOrSame(entry.diaSemana()));
+            if (date.equals(today) && entry.hora().isBefore(now.toLocalTime())) date = date.plusWeeks(1);
+            return new UpcomingClass(date, entry);
+        }).toList();
     }
 
     private int ownTrainerId(ActiveTenantResolver.ActiveTenant gym, long identity) {

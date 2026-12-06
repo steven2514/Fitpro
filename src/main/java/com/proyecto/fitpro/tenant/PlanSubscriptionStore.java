@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.proyecto.fitpro.tenant.OperationalProfileDtos.ResultPage;
 import static com.proyecto.fitpro.tenant.PlanSubscriptionDtos.*;
@@ -122,6 +123,11 @@ class PlanSubscriptionStore {
             subscriptionScope(tenant, client, today).addValue("id", id), SUBSCRIPTION_ROW)
             .stream().findFirst().orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "La suscripción no existe"));
+    }
+
+    Optional<SubscriptionView> currentSubscription(long tenant, int client, LocalDate today) {
+        return jdbc.query(SUBSCRIPTION_FIELDS + SUBSCRIPTIONS + " AND " + CURRENT + " ORDER BY s.idSuscripcion DESC LIMIT 1",
+            subscriptionScope(tenant, client, today), SUBSCRIPTION_ROW).stream().findFirst();
     }
 
     int ownClient(long tenant, long identity) {

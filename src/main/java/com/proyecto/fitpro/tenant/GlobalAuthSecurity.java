@@ -47,6 +47,7 @@ class GlobalAuthSecurity {
                 .requestMatchers(HttpMethod.POST, BASE + "/logout", BASE + "/gym", BASE + "/invitations",
                     BASE + "/legacy-links").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/trainers/me/dashboard").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/v1/clients/me/dashboard").authenticated()
                 .requestMatchers("/api/v1/clients", "/api/v1/clients/*", "/api/v1/trainers", "/api/v1/trainers/*",
                     "/api/v1/trainers/*/classes", "/api/v1/trainers/*/students")
                     .authenticated()
