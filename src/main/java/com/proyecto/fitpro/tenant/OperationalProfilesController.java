@@ -66,6 +66,11 @@ class OperationalProfilesController {
         return profiles.trainer(gym(request), id);
     }
 
+    @GetMapping("/trainers/me/dashboard")
+    TrainerDashboard trainerDashboard(HttpServletRequest request) {
+        return profiles.trainerDashboard(gym(request));
+    }
+
     @PostMapping("/trainers")
     @ResponseStatus(HttpStatus.CREATED)
     TrainerProfile createTrainer(HttpServletRequest request, @Valid @RequestBody NewTrainer input) {

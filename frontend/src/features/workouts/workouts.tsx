@@ -10,7 +10,7 @@ import { WorkoutRecord } from './detail'
 import { canEdit, canManage, workoutPath } from './shared'
 import { WorkoutForm } from './workout-form'
 
-function WorkoutResults({ gym, client, trainer, q = '', level = '' }: {
+export function WorkoutResults({ gym, client, trainer, q = '', level = '' }: {
   gym: Gym; client?: number; trainer?: number; q?: string; level?: string
 }) {
   const [page, setPage] = useState(0)

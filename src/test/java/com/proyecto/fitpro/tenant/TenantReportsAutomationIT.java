@@ -377,6 +377,20 @@ class TenantReportsAutomationIT {
             .andExpect(jsonPath("$.items[0].telefono").doesNotExist())
             .andExpect(jsonPath("$.items[0].horario").doesNotExist());
         var coachSession = login(coach, north);
+        created(write(post("/api/v1/workouts"), coachSession, Map.of(
+            "clienteId", clientId, "rutina", Map.of("nombre", "Fuerza del lunes"))));
+        clazz(southStaff, "Clase ajena", 10);
+        mvc.perform(get("/api/v1/trainers/me/dashboard").session(coachSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.alumnos").value(1))
+            .andExpect(jsonPath("$.clases").value(2)).andExpect(jsonPath("$.inscripciones").value(2))
+            .andExpect(jsonPath("$.rutinas").value(1)).andExpect(jsonPath("$.proximas.length()").value(2))
+            .andExpect(jsonPath("$.proximas[0].clase.diaSemana").value("MONDAY"))
+            .andExpect(jsonPath("$.proximas[0].fecha").isString())
+            .andExpect(content().string(not(containsString("Clase ajena"))))
+            .andExpect(content().string(not(containsString(student.getEmail()))));
+        mvc.perform(get("/api/v1/trainers/me/dashboard").session(coachSession)
+                .header("X-Fortiva-Tenant", south.getSlug()))
+            .andExpect(status().isConflict());
         mvc.perform(get("/api/v1/trainers/me").session(coachSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.telefono").value("5550100"));
         String assigned = "/api/v1/trainers/" + trainerId;
@@ -396,6 +410,17 @@ class TenantReportsAutomationIT {
             north.getId(), student.getId());
         mvc.perform(get(assigned + "/students").session(coachSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/v1/trainers/me/dashboard").session(coachSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.alumnos").value(0))
+            .andExpect(jsonPath("$.rutinas").value(0));
+    }
+
+    @Test
+    void dashboardPersonalRequiereRolYPerfilEntrenador() throws Exception {
+        String dashboard = "/api/v1/trainers/me/dashboard";
+        mvc.perform(get(dashboard).session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(dashboard).session(login(identity(north, MEMBER), north))).andExpect(status().isForbidden());
+        mvc.perform(get(dashboard).session(login(identity(north, TRAINER), north))).andExpect(status().isNotFound());
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { Gym } from '../../api/auth'
+import { gymKeys, type Gym } from '../../api/auth'
 import { workoutKeys } from './api'
 
 export const workoutPath = (gym: Gym) => `/app/g/${encodeURIComponent(gym.slug)}/rutinas`
@@ -11,6 +11,7 @@ export function useWorkoutChanges(gym: string) {
   return async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: workoutKeys.all(gym) }),
+      client.invalidateQueries({ queryKey: [...gymKeys.dashboard(gym), 'trainer'] }),
       client.invalidateQueries({ queryKey: ['gym', gym, 'clients', 'detail'] }),
       client.invalidateQueries({ queryKey: ['gym', gym, 'trainers', 'detail'] }),
     ])
