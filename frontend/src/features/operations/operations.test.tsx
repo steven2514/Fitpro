@@ -28,8 +28,8 @@ afterEach(() => { cleanup(); resetCsrf(); vi.unstubAllGlobals() })
 it('renders the member payment history without access to manual registration', async () => {
   const calls = setup('/app/g/norte/pagos', 'MEMBER', () => page([{ id: 4, member: 'Eva', subscriptionId: 2,
     amount: 840.25, method: 'TRANSFER', receivedOn: '2026-12-05', status: 'RECEIVED' }]))
-  await screen.findByText(/Transferencia bancaria/)
-  expect(screen.getByRole('button', { name: 'Comprobante' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Comprobante' })).toBeTruthy()
+  expect(screen.getByText(/2026-12-05.*Transferencia bancaria/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Registrar pago' })).toBeNull()
   expect(calls.mock.calls.some(([url]) => String(url).startsWith('/api/v1/payments/summary'))).toBe(false)
 })
