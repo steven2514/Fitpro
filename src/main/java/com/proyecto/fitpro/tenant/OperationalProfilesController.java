@@ -22,8 +22,9 @@ class OperationalProfilesController {
 
     @GetMapping("/clients")
     ResultPage<ClientProfile> clients(HttpServletRequest request, @RequestParam(defaultValue = "") String q,
+                                     @RequestParam(required = false) TenantMembership.Status estadoMembresia,
                                      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return profiles.clients(gym(request), q, page, size);
+        return profiles.clients(gym(request), q, estadoMembresia, page, size);
     }
 
     @GetMapping("/clients/{id}")

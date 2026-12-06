@@ -27,3 +27,11 @@ La primera vista operativa muestra el corte en la zona horaria del gimnasio, soc
 El dashboard añade altas mensuales, suscripciones vigentes por plan y ocupación por clase. Usa los tres endpoints de reportes con el gimnasio confirmado. Altas e importes contratados reciben el periodo seleccionado. Planes y clases se paginan de seis en seis. Los estados de carga, error y página vacía conservan mensajes propios.
 
 La recuperación se abre en `/app/recuperar`. Solicita un código por correo y permite canjearlo con una contraseña nueva. Para ensayarla en loopback, configurar Spring Boot con `spring.mail.host` y `spring.mail.port` de un buzón SMTP local de captura. Usar sólo una identidad ficticia. Los códigos se introducen en el formulario y no forman parte de la URL.
+
+## Gestión de socios
+
+Propietarios y administradores acceden desde **Socios**. La API combina búsqueda por nombre, correo o documento con el filtro de estado de membresía y paginación. El detalle consulta las suscripciones vigentes usando la fecha del gimnasio. Los documentos, teléfonos y direcciones aparecen en la ficha individual y se conservan fuera del listado.
+
+Para registrar un perfil, el correo debe pertenecer a un socio con membresía activa en el gimnasio. El flujo de invitación solicita al servidor el envío de un código de un solo uso. El destinatario puede canjearlo en `/app/invitacion`. Si ya tiene cuenta debe autenticarse con el correo invitado. La eliminación solicita confirmación, conserva la identidad y la membresía y respeta las restricciones de integridad de MySQL.
+
+Las operaciones de escritura llevan CSRF y el gimnasio confirmado. Un conflicto vuelve a consultar la selección del servidor y nunca reenvía la escritura. Al cambiar un perfil se invalidan las consultas de socios e indicadores del gimnasio afectado. Para ensayar la invitación en la demo, usar el mismo SMTP de captura local que para la recuperación.

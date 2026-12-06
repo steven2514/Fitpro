@@ -56,11 +56,11 @@ class TenantPlansSubscriptions {
         return store.plan(tenant, id, false);
     }
 
-    public ResultPage<SubscriptionView> subscriptions(String slug, Integer client, int page, int size) {
+    public ResultPage<SubscriptionView> subscriptions(String slug, Integer client, boolean currentOnly, int page, int size) {
         var gym = resolveViewer(slug);
         validatePage(page, size);
         Integer visibleClient = gym.role() == MEMBER ? ownClient(gym.id()) : client;
-        return store.subscriptions(gym.id(), visibleClient, today(gym), page, size);
+        return store.subscriptions(gym.id(), visibleClient, today(gym), currentOnly, page, size);
     }
 
     public SubscriptionView subscription(String slug, int id) {

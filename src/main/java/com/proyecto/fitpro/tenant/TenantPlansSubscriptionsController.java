@@ -50,9 +50,10 @@ class TenantPlansSubscriptionsController {
 
     @GetMapping("/subscriptions")
     ResultPage<SubscriptionView> subscriptions(HttpServletRequest request, @RequestParam(required = false) Integer clienteId,
+                                               @RequestParam(defaultValue = "false") boolean vigente,
                                                @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "20") int size) {
-        return plans.subscriptions(gym(request), clienteId, page, size);
+        return plans.subscriptions(gym(request), clienteId, vigente, page, size);
     }
 
     @GetMapping("/subscriptions/{id}")

@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff } from 'lucide-react'
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { Building2, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
+import { AcceptInvitation } from './features/clients/accept-invitation'
+import { Clients } from './features/clients/clients'
 import { Recovery } from './features/recovery/recovery'
 import { DashboardCharts, reportCharts, useChartPages } from './features/dashboard/charts'
 import { DashboardMetrics, DashboardPeriod, type DashboardData, type Period } from './features/dashboard/dashboard'
@@ -51,12 +53,13 @@ function Access() {
   const [visible, setVisible] = useState(false)
   const client = useQueryClient()
   const navigate = useNavigate()
+  const returnToInvitation = new URLSearchParams(useLocation().search).get('continuar') === 'invitacion'
   const signIn = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => login(email, password),
     onSuccess: async () => {
       await client.cancelQueries()
       client.clear()
-      navigate('/app/gimnasios', { replace: true })
+      navigate(returnToInvitation ? '/app/invitacion?cuenta=existente' : '/app/gimnasios', { replace: true })
     },
     onError: error => {
       if (error instanceof ApiError && error.status === 403) resetCsrf()
@@ -87,6 +90,7 @@ function Access() {
         </button>
       </div>
       <Link className="access-link forgot-link" to="/app/recuperar">¿Olvidaste tu contraseña?</Link>
+      <Link className="access-link" to="/app/invitacion">Tengo un código de invitación</Link>
       {signIn.isError && <Notice>{problem === 401 ? 'Revisa el correo y la contraseña.'
         : problem === 403 ? 'La sesión de acceso cambió. Vuelve a intentarlo.'
         : problem === 429 ? 'Demasiados intentos. Inténtalo más tarde.'
@@ -195,10 +199,35 @@ function GymWorkspace() {
   if (!confirmed.data || confirmed.data.slug !== slug) {
     return <Navigate to="/app/gimnasios" replace state={{ gymChanged: true }} />
   }
-  return <GymHome key={confirmed.data.slug} gym={confirmed.data} />
+  const gym = confirmed.data
+  return <GymShell key={gym.slug} gym={gym}>
+    <Routes>
+      <Route index element={<GymHome gym={gym} />} />
+      <Route path="clientes/*" element={<Clients gym={gym} />} />
+      <Route path="*" element={<Navigate to={`/app/g/${encodeURIComponent(gym.slug)}`} replace />} />
+    </Routes>
+  </GymShell>
 }
 
 
+
+function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
+  const management = gym.role === 'GYM_OWNER' || gym.role === 'GYM_ADMIN'
+  const gymPath = `/app/g/${encodeURIComponent(gym.slug)}`
+  const [sidebarOpen, setSidebarOpen] = useState(() => matchMedia('(min-width: 64rem)').matches)
+  return <div className="gym-shell">
+    <aside className="gym-sidebar">
+      <button type="button" className="icon-button" aria-label="Menú del gimnasio" aria-controls="gym-navigation"
+        aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={21} /></button>
+      <nav id="gym-navigation" aria-label="Navegación del gimnasio" hidden={!sidebarOpen}>
+        <NavLink to={gymPath} end><LayoutDashboard size={18} />{management ? 'Dashboard' : 'Inicio'}</NavLink>
+        {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
+        <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
+      </nav>
+    </aside>
+    <div className="gym-content">{children}</div>
+  </div>
+}
 
 function GymHome({ gym }: { gym: Gym }) {
   const navigate = useNavigate()
@@ -229,7 +258,6 @@ function GymHome({ gym }: { gym: Gym }) {
   const error = dashboard.error ?? charts.error
   const status = error instanceof ApiError ? error.status : undefined
   const scopeError = status === 403 || status === 409
-  const [sidebarOpen, setSidebarOpen] = useState(() => matchMedia('(min-width: 64rem)').matches)
 
   useEffect(() => {
     if (status !== 409 && status !== 403) return
@@ -246,16 +274,7 @@ function GymHome({ gym }: { gym: Gym }) {
     return () => controller.abort()
   }, [client, gym.role, gym.slug, navigate, status])
   if (status === 401) return <SessionEnded />
-  return <div className="gym-shell">
-    <aside className="gym-sidebar">
-      <button type="button" className="icon-button" aria-label="Menú del gimnasio" aria-controls="gym-navigation"
-        aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={21} /></button>
-      <nav id="gym-navigation" aria-label="Navegación del gimnasio" hidden={!sidebarOpen}>
-        <a href="#gym-summary"><LayoutDashboard size={18} />{management ? 'Dashboard' : 'Inicio'}</a>
-        <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
-      </nav>
-    </aside>
-    <section className="gym-content" id="gym-summary">
+  return <section>
     <div className="workspace-heading">
       <div><p>{roles[gym.role]}</p><h1>{gym.slug}</h1></div>
       <button className="secondary" onClick={() => navigate('/app/gimnasios')}>Cambiar gimnasio</button>
@@ -276,8 +295,7 @@ function GymHome({ gym }: { gym: Gym }) {
     </>}
     {dashboard.isError && dashboard.error instanceof ApiError && dashboard.error.status === 400 &&
       <button className="secondary" onClick={() => setPeriod(undefined)}>Restablecer periodo</button>}
-    </section>
-  </div>
+  </section>
 }
 
 export function App() {
@@ -285,10 +303,11 @@ export function App() {
     <Route element={<PublicLayout />}>
       <Route path="/app/acceso" element={<Access />} />
       <Route path="/app/recuperar" element={<Recovery />} />
+      <Route path="/app/invitacion" element={<AcceptInvitation />} />
     </Route>
     <Route element={<SessionLayout />}>
       <Route path="/app/gimnasios" element={<GymPicker />} />
-      <Route path="/app/g/:slug" element={<GymWorkspace />} />
+      <Route path="/app/g/:slug/*" element={<GymWorkspace />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/acceso" replace />} />
   </Routes>

@@ -124,6 +124,25 @@ class OperationalProfilesIT {
     }
 
     @Test
+    void filtraPorMembresiaAntesDePaginarYDentroDelGimnasio() throws Exception {
+        GlobalIdentity northMember = identity(north, MEMBER);
+        GlobalIdentity southMember = identity(south, MEMBER);
+        int northId = create(northStaff, CLIENTS, northMember, CLIENT);
+        create(southStaff, CLIENTS, southMember, CLIENT);
+        jdbc.update("UPDATE tenant_membership SET status = 'SUSPENDED' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), northMember.getId());
+        mvc.perform(get(CLIENTS).session(northStaff).param("q", "abc-123").param("estadoMembresia", "SUSPENDED")
+                .param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(northId))
+            .andExpect(jsonPath("$.items[0].estadoMembresia").value("SUSPENDED"));
+        mvc.perform(get(CLIENTS).session(northStaff).param("estadoMembresia", "ACTIVE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get(CLIENTS).session(southStaff).param("estadoMembresia", "SUSPENDED"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void entrenadoresTienenCrudAcotadoYRolesOperativosSoloVenSuPropioPerfil() throws Exception {
         GlobalIdentity northTrainer = identity(north, TRAINER);
         GlobalIdentity southTrainer = identity(south, TRAINER);

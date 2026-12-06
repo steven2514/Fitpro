@@ -63,9 +63,11 @@ async function request<T>(path: string, options: RequestOptions, tenant?: string
 }
 
 type AuthPath = '/auth/login' | '/auth/logout' | '/auth/gyms' | '/auth/gym'
-  | '/auth/password/forgot' | '/auth/password/reset'
+  | '/auth/password/forgot' | '/auth/password/reset' | '/auth/invitations/accept'
 type TenantPath =
   | '/auth/invitations'
+  | `/clients?${string}`
+  | `/subscriptions?${string}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}/${string}`
 

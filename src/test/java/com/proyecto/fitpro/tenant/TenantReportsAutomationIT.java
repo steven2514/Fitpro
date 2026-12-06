@@ -251,6 +251,25 @@ class TenantReportsAutomationIT {
     }
 
     @Test
+    void muestraSoloLasSuscripcionesVigentesDelSocioSolicitado() throws Exception {
+        int northClient = client(northStaff, identity(north, MEMBER));
+        int plan = plan(northStaff, "Plan filtro", 3000);
+        int subscription = contract(northStaff, northClient, plan);
+        var request = get("/api/v1/subscriptions").session(northStaff)
+            .param("clienteId", String.valueOf(northClient)).param("vigente", "true");
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        jdbc.update("UPDATE suscripcion SET fecha_inicio = ?, fecha_fin = ? WHERE idSuscripcion = ?",
+            today.minusDays(30), today, subscription);
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/v1/subscriptions").session(northStaff).param("clienteId", String.valueOf(northClient)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].estado").value("VENCIDA"));
+        mvc.perform(get("/api/v1/subscriptions").session(southStaff)
+                .param("clienteId", String.valueOf(northClient)).param("vigente", "true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void verifiesSelectedGymWithoutAllowingHeaderToSelectIt() throws Exception {
         GlobalIdentity manager = identity(north, GYM_OWNER);
         memberships.saveAndFlush(new TenantMembership(manager, south, GYM_ADMIN, TenantMembership.Status.ACTIVE));
