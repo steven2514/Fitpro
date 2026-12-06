@@ -34,10 +34,10 @@ jobs:
           overwrite-settings: false
 
       - name: Build the pinned MySQL test image
-        run: docker build --tag ritunex-mysql:8.4.13.1-gosu1.20 database
+        run: docker build --tag ritunex-mysql:8.4.13.1-ritunex.1 database
       - name: Verify
         env:
-          RITUNEX_TEST_MYSQL_IMAGE: ritunex-mysql:8.4.13.1-gosu1.20
+          RITUNEX_TEST_MYSQL_IMAGE: ritunex-mysql:8.4.13.1-ritunex.1
         run: bash ./mvnw --batch-mode --no-transfer-progress -Pmysql-it verify
       - name: Save verified application artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

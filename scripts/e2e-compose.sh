@@ -42,6 +42,7 @@ for attribute in Secure HttpOnly SameSite=Lax; do
   printf '%s\n' "$cookie" | grep -qi "$attribute"
 done
 echo 'HTTPS con certificado verificado y cookie Secure, HttpOnly y SameSite=Lax.'
+docker compose -p "$project" exec -T db mysqlsh --py -e 'import os; session = mysql.get_session({"host":"127.0.0.1","user":os.environ["MYSQL_USER"],"password":os.environ["MYSQL_PASSWORD"],"schema":os.environ["MYSQL_DATABASE"]}); assert session.run_sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success = TRUE").fetch_one()[0] == 14; session.close()'
 hash=$(htpasswd -bnBC 10 '' "$RITUNEX_E2E_PASSWORD" | cut -c2-)
 {
   for item in platform owner admin trainer member; do

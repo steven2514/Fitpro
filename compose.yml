@@ -1,7 +1,7 @@
 services:
   db:
     build: {context: ./database}
-    image: ritunex-mysql:8.4.13.1-gosu1.20
+    image: ritunex-mysql:8.4.13.1-ritunex.1
     pull_policy: build
     environment:
       MYSQL_DATABASE: ritunex
