@@ -10,6 +10,7 @@ export interface Subscription {
   id: number; clienteId: number; planId: number; plan: string; socio: string;
   fechaInicio: string; fechaFin: string; estado: 'ACTIVA' | 'VENCIDA' | 'CANCELADA';
   importeContratado: number; incluyeClases: boolean; moneda: 'COP'; vigente: boolean; proximaAVencer: boolean
+  beneficiosContratados?: string | null; beneficiosRegistrados?: boolean
 }
 export const filterStates = [
   ['VIGENTE', 'Vigentes'], ['PROXIMA', 'Próximas a vencer'], ['VENCIDA', 'Vencidas'], ['CANCELADA', 'Canceladas'],

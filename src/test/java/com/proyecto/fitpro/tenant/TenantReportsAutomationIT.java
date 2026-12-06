@@ -362,6 +362,8 @@ class TenantReportsAutomationIT {
             .andExpect(status().isOk()).andExpect(jsonPath("$.nombre").value("Cliente"))
             .andExpect(jsonPath("$.suscripcion.plan").value("Plan propio"))
             .andExpect(jsonPath("$.suscripcion.beneficios").value("Sesiones guiadas"))
+            .andExpect(jsonPath("$.suscripcion.beneficiosContratados").value("Sesiones guiadas"))
+            .andExpect(jsonPath("$.suscripcion.beneficiosRegistrados").value(true))
             .andExpect(jsonPath("$.suscripcion.id").value(ownSubscription))
             .andExpect(jsonPath("$.suscripcion.diasRestantes").value(2))
             .andExpect(jsonPath("$.suscripcion.proximaAVencer").value(true))
@@ -381,6 +383,46 @@ class TenantReportsAutomationIT {
         jdbc.update("UPDATE suscripcion SET estado = 'CANCELADA' WHERE idSuscripcion = ?", ownSubscription);
         mvc.perform(get(dashboard).session(session)).andExpect(status().isOk())
             .andExpect(jsonPath("$.suscripcion").doesNotExist()).andExpect(jsonPath("$.proximas.length()").value(1));
+    }
+
+    @Test
+    void plataformaGestionaAccesoYAuditoriaSinPrivilegiosOperativos() throws Exception {
+        String base = "/api/v1/platform";
+        var platform = identity(north, TRAINER);
+        jdbc.update("DELETE FROM tenant_membership WHERE identity_id = ?", platform.getId());
+        jdbc.update("UPDATE global_identity SET platform_role = 'SUPER_ADMIN' WHERE id = ?", platform.getId());
+        var session = new MockHttpSession();
+        write(post(AUTH + "/login"), session, Map.of("email", platform.getEmail(), "password", PASSWORD))
+            .andExpect(status().isNoContent());
+        mvc.perform(get(base + "/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(get(base + "/dashboard").session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(base + "/dashboard").session(session)).andExpect(status().isOk());
+        mvc.perform(get(base + "/gyms").session(session)).andExpect(status().isOk());
+        mvc.perform(get(base + "/identities").session(session)).andExpect(status().isOk());
+        write(post(AUTH + "/gym"), session, Map.of("slug", north.getSlug())).andExpect(status().isForbidden());
+        var owner = identity(south, GYM_OWNER);
+        var input = Map.of("slug", "plataforma-" + UUID.randomUUID().toString().substring(0, 8),
+            "gym", Map.of("name", "Gimnasio nuevo", "zone", "America/Bogota"), "ownerId", owner.getId());
+        mvc.perform(post(base + "/gyms").session(session).contentType("application/json").content(json.writeValueAsString(input)))
+            .andExpect(status().isForbidden());
+        var response = write(post(base + "/gyms"), session, input).andExpect(status().isOk()).andReturn();
+        long id = json.readTree(response.getResponse().getContentAsString()).path("id").asLong();
+        var ownerSession = new MockHttpSession();
+        write(post(AUTH + "/login"), ownerSession, Map.of("email", owner.getEmail(), "password", PASSWORD))
+            .andExpect(status().isNoContent());
+        write(post(AUTH + "/gym"), ownerSession, Map.of("slug", input.get("slug"))).andExpect(status().isOk());
+        write(put(base + "/gyms/" + id + "/memberships/" + owner.getId()), session,
+            Map.of("role", "GYM_OWNER", "status", "SUSPENDED")).andExpect(status().isConflict());
+        write(put(base + "/gyms/" + id + "/status"), session, Map.of("status", "SUSPENDED")).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/reports/dashboard").session(ownerSession)).andExpect(status().isForbidden());
+        write(post(AUTH + "/gym"), ownerSession, Map.of("slug", south.getSlug())).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/reports/dashboard").session(ownerSession)).andExpect(status().isOk());
+        mvc.perform(get(base + "/audit").session(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].action").value("GYM_STATUS"))
+            .andExpect(jsonPath("$.items[0].actorId").value(platform.getId()))
+            .andExpect(jsonPath("$.items[0].after").value("SUSPENDED"));
+        jdbc.update("UPDATE global_identity SET platform_role = NULL WHERE id = ?", platform.getId());
+        mvc.perform(get(base + "/audit").session(session)).andExpect(status().isForbidden());
     }
 
     @Test

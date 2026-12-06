@@ -47,7 +47,8 @@ final class OperationalProfileDtos {
     record MemberProfile(String nombre, String apellido, String email, String telefono, LocalDate fechaRegistro,
                          TenantMembership.Status estadoMembresia) {}
 
-    record MemberSubscription(int id, String plan, String beneficios, boolean incluyeClases, LocalDate fechaFin,
+    record MemberSubscription(int id, String plan, String beneficios, String beneficiosContratados,
+                              boolean beneficiosRegistrados, boolean incluyeClases, LocalDate fechaFin,
                               long diasRestantes, boolean proximaAVencer) {}
 
     record MemberDashboard(String nombre, MemberSubscription suscripcion, List<UpcomingClass> proximas) {}

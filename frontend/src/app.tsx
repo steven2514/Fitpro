@@ -12,6 +12,7 @@ import { Nutrition } from './features/wellness/nutrition'
 import { Reports } from './features/reports/reports'
 import { TrainerHome, TrainerStudents } from './features/trainers/dashboard'
 import { MemberHome, MemberProfile } from './features/members/dashboard'
+import { Platform, PlatformLink } from './features/platform/platform'
 import { Progress } from './features/wellness/progress'
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
@@ -183,6 +184,7 @@ function GymPicker() {
   })
   return <section>
     <h1>Selecciona un gimnasio</h1>
+    <PlatformLink />
     {location.state?.gymChanged === true && <Notice>El gimnasio activo cambió. Confirma con cuál quieres continuar.</Notice>}
     {selection.isError && <Notice>No pudimos activar ese gimnasio. Comprueba que aún tienes acceso.</Notice>}
     {memberships.data?.length === 0 && <p>No tienes membresías activas.</p>}
@@ -331,6 +333,7 @@ export function App() {
     </Route>
     <Route element={<SessionLayout />}>
       <Route path="/app/gimnasios" element={<GymPicker />} />
+      <Route path="/app/plataforma" element={<Platform />} />
       <Route path="/app/g/:slug/*" element={<GymWorkspace />} />
     </Route>
     <Route path="*" element={<Navigate to="/app/acceso" replace />} />

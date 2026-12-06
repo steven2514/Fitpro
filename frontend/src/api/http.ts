@@ -80,6 +80,10 @@ export function globalRequest<T>(path: AuthPath, options: RequestOptions = {}) {
   return request<T>(path, options)
 }
 
+export function platformRequest<T>(path: `/${string}`, options: RequestOptions = {}) {
+  return request<T>(`/platform${path}`, options)
+}
+
 export function tenantRequest<T>(tenant: string, path: TenantPath, options: RequestOptions = {}) {
   if (!tenant.trim()) throw new Error('Se requiere un gimnasio confirmado')
   return request<T>(path, options, tenant)

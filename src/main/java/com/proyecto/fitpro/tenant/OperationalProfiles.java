@@ -64,7 +64,8 @@ class OperationalProfiles {
         var subscription = subscriptions.currentSubscription(gym.id(), profile.id(), today)
             .map(current -> {
                 var plan = subscriptions.plan(gym.id(), current.planId(), false);
-                return new MemberSubscription(current.id(), current.plan(), plan.beneficios(), current.incluyeClases(),
+                return new MemberSubscription(current.id(), current.plan(), plan.beneficios(), current.beneficiosContratados(),
+                    current.beneficiosRegistrados(), current.incluyeClases(),
                     current.fechaFin(), ChronoUnit.DAYS.between(today, current.fechaFin()), current.proximaAVencer());
             }).orElse(null);
         return new MemberDashboard(profile.nombre(), subscription,
