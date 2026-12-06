@@ -1,51 +1,18 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmProfileRemoval, membershipLabels, Pager, ProfileProblem, useProfileChanges, type Membership } from '../../shared/profiles'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
-import { activeGym, authKeys, gymKeys, type Gym } from '../../api/auth'
-import { ApiError, resetCsrf } from '../../api/http'
+import { type Gym } from '../../api/auth'
+import { ApiError } from '../../api/http'
 import { clientKeys, createClient, deleteClient, editClient, getClient, getSubscriptions, inviteClient,
-  listClients, membershipLabels, type Client, type ClientFields, type Membership } from './api'
+  listClients, type Client, type ClientFields } from './api'
 
 const base = (gym: Gym) => `/app/g/${encodeURIComponent(gym.slug)}/clientes`
-
-function Problem({ error, gym, fallback }: { error: unknown; gym: Gym; fallback: string }) {
-  const client = useQueryClient()
-  const navigate = useNavigate()
-  const status = error instanceof ApiError ? error.status : undefined
-  useEffect(() => {
-    if (status === 401) {
-      resetCsrf()
-      client.removeQueries({ queryKey: ['gym'] })
-      navigate('/app/acceso', { replace: true })
-    }
-    if (status !== 409 && status !== 403) return
-    const controller = new AbortController()
-    void activeGym(controller.signal).then(current => {
-      if (!controller.signal.aborted && (current?.slug !== gym.slug || current.role !== gym.role)) {
-        client.removeQueries({ queryKey: ['gym'] })
-        client.removeQueries({ queryKey: authKeys.active })
-        void client.invalidateQueries({ queryKey: authKeys.gyms })
-        navigate('/app/gimnasios', { replace: true, state: { gymChanged: true } })
-      }
-    }).catch(() => {})
-    return () => controller.abort()
-  }, [client, gym.role, gym.slug, navigate, status])
-  return <p role="alert" className="notice">{status === 403 ? 'Tu rol no permite esta operación.'
-    : status === 429 ? 'Demasiados intentos. Inténtalo más tarde.' : fallback}</p>
-}
 
 function Heading({ gym, title, children }: { gym: Gym; title: string; children?: ReactNode }) {
   return <header className="client-heading">
     <Link to={base(gym)}>Socios</Link><h1>{title}</h1>{children}
   </header>
-}
-
-function Pager({ page, size, total, change }: { page: number; size: number; total: number; change: (page: number) => void }) {
-  return <nav className="report-pager" aria-label="Paginación">
-    <button className="secondary" disabled={page === 0} onClick={() => change(page - 1)}>Anterior</button>
-    <span>Página {page + 1} de {Math.max(1, Math.ceil(total / size))}</span>
-    <button className="secondary" disabled={(page + 1) * size >= total} onClick={() => change(page + 1)}>Siguiente</button>
-  </nav>
 }
 
 function ClientList({ gym }: { gym: Gym }) {
@@ -76,14 +43,14 @@ function ClientList({ gym }: { gym: Gym }) {
       <button className="secondary">Aplicar filtros</button>
     </form>
     {clients.isPending && <p role="status">Cargando socios…</p>}
-    {clients.isError && <Problem error={clients.error} gym={gym} fallback="No pudimos cargar los socios." />}
+    {clients.isError && <ProfileProblem error={clients.error} gym={gym} fallback="No pudimos cargar los socios." />}
     {clients.isError && <button className="secondary" onClick={() => void clients.refetch()}>Reintentar</button>}
     {clients.isSuccess && <>
       <p className="client-count">{clients.data.total} {clients.data.total === 1 ? 'socio' : 'socios'}</p>
       {clients.data.items.length === 0 ? <p className="empty-state">No hay socios en esta página.</p> :
         <ul className="client-list" aria-label="Listado de socios">
           {clients.data.items.map(row => <li key={row.id}>
-            <Link to={String(row.id)}><strong>{row.nombre} {row.apellido}</strong><span>{row.email}</span>
+            <Link to={String(row.id)}><strong>{row.nombre} {row.apellido}</strong><span>Alta · {row.fechaRegistro}</span>
               <span className="member-status">{membershipLabels[row.estadoMembresia]}</span></Link>
           </li>)}
         </ul>}
@@ -92,23 +59,12 @@ function ClientList({ gym }: { gym: Gym }) {
   </section>
 }
 
-function useProfileChanges(gym: Gym) {
-  const client = useQueryClient()
-  return async () => {
-    await Promise.all([
-      client.invalidateQueries({ queryKey: clientKeys.all(gym.slug) }),
-      client.invalidateQueries({ queryKey: gymKeys.dashboard(gym.slug) }),
-      client.invalidateQueries({ queryKey: ['gym', gym.slug, 'charts'] }),
-    ])
-  }
-}
-
 function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
   const [page, setPage] = useState(0)
   const [confirm, setConfirm] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  const changes = useProfileChanges(gym)
+  const changes = useProfileChanges(gym.slug, 'clients')
   const subscriptions = useQuery({
     queryKey: [...clientKeys.detail(gym.slug, profile.id), 'subscriptions', page],
     queryFn: ({ signal }) => getSubscriptions(gym.slug, profile.id, page, signal),
@@ -128,18 +84,8 @@ function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
       </div>
     </Heading>
     {location.state?.success && <p className="success-state" role="status">{location.state.success}</p>}
-    {confirm && <section className="client-confirm" role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-help">
-      <h2 id="delete-title">¿Eliminar este perfil?</h2>
-      <p id="delete-help">Se eliminará el perfil de este gimnasio. La identidad global y su membresía se conservan.</p>
-      <div className="client-actions">
-        <button className="secondary" disabled={removal.isPending} onClick={() => { removal.reset(); setConfirm(false) }}>Cancelar</button>
-        <button className="secondary danger-action" disabled={removal.isPending} onClick={() => removal.mutate()}>
-          {removal.isPending ? 'Eliminando…' : 'Confirmar eliminación'}
-        </button>
-      </div>
-      {removal.isError && <Problem error={removal.error} gym={gym}
-        fallback="No se pudo eliminar el perfil. Comprueba si tiene registros relacionados o si cambió el gimnasio activo." />}
-    </section>}
+    {confirm && <ConfirmProfileRemoval pending={removal.isPending} label="socio" gym={gym} error={removal.error}
+      cancel={() => { removal.reset(); setConfirm(false) }} confirm={() => removal.mutate()} />}
     <dl className="client-facts">
       <div><dt>Membresía del gimnasio</dt><dd>{membershipLabels[profile.estadoMembresia]}</dd></div>
       <div><dt>Correo electrónico</dt><dd>{profile.email}</dd></div>
@@ -150,7 +96,7 @@ function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
     </dl>
     <h2>Suscripciones vigentes</h2>
     {subscriptions.isPending && <p role="status">Cargando suscripciones…</p>}
-    {subscriptions.isError && <Problem error={subscriptions.error} gym={gym} fallback="No pudimos cargar las suscripciones." />}
+    {subscriptions.isError && <ProfileProblem error={subscriptions.error} gym={gym} fallback="No pudimos cargar las suscripciones." />}
     {subscriptions.isSuccess && (subscriptions.data.items.length ? <>
       <ul className="client-list">{subscriptions.data.items.map(plan => <li key={plan.id}>
         <div><strong>{plan.plan}</strong><span>Desde {plan.fechaInicio} · vence el {plan.fechaFin}</span></div>
@@ -166,7 +112,7 @@ const profileFields = [
 ] as const
 
 function ClientForm({ gym, profile, invitation = false }: { gym: Gym; profile?: Client; invitation?: boolean }) {
-  const changed = useProfileChanges(gym)
+  const changed = useProfileChanges(gym.slug, 'clients')
   const navigate = useNavigate()
   const [validation, setValidation] = useState('')
   const mutation = useMutation({
@@ -216,7 +162,7 @@ function ClientForm({ gym, profile, invitation = false }: { gym: Gym; profile?: 
       </div>)}
       </fieldset>
       {validation && <p className="notice" role="alert">{validation}</p>}
-      {mutation.isError && <Problem gym={gym} error={mutation.error} fallback={status === 404
+      {mutation.isError && <ProfileProblem gym={gym} error={mutation.error} fallback={status === 404
         ? profile ? 'El perfil ya no está disponible.' : 'No se encontró una membresía activa de socio para este correo.'
         : status === 409 ? 'El registro entra en conflicto con el estado actual. Comprueba la membresía y si el perfil ya existe.'
         : status === 400 ? 'Revisa los datos del formulario.' : 'No pudimos guardar los cambios.'} />}
@@ -242,7 +188,7 @@ function ClientRecord({ gym, editing = false }: { gym: Gym; editing?: boolean })
   if (!valid) return <Heading gym={gym} title="Perfil no disponible" />
   if (profile.isPending) return <p role="status">Cargando ficha…</p>
   if (profile.isError) return <><Heading gym={gym} title="Perfil no disponible" />
-    <Problem error={profile.error} gym={gym} fallback="No pudimos abrir el perfil en este gimnasio." /></>
+    <ProfileProblem error={profile.error} gym={gym} fallback="No pudimos abrir el perfil en este gimnasio." /></>
   return editing ? <ClientForm key={id} gym={gym} profile={profile.data} />
     : <ClientDetail key={id} gym={gym} profile={profile.data} />
 }

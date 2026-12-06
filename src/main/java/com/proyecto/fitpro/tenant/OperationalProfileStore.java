@@ -24,14 +24,20 @@ class OperationalProfileStore {
         """;
     private static final String TRAINER = """
         FROM entrenador p JOIN global_identity i ON i.id = p.global_identity_id
+        JOIN tenant_membership m ON m.tenant_id = p.tenant_id AND m.identity_id = p.global_identity_id
         WHERE p.tenant_id = :tenant
         """;
     private static final String CLIENT_FIELDS = """
         SELECT p.idCliente, i.id, i.email, p.nombre, p.apellido, p.documento, p.telefono, p.direccion, p.fecha_registro, m.status
         """;
     private static final String TRAINER_FIELDS = """
-        SELECT p.idEntrenador, i.id, i.email, p.nombre, p.especialidad, p.horario, p.telefono
+        SELECT p.idEntrenador, i.id, i.email, p.nombre, p.especialidad, p.horario, p.telefono, m.status
         """;
+    private static final String CLIENT_SUMMARY =
+        "SELECT p.idCliente, p.nombre, p.apellido, p.fecha_registro, m.status ";
+    private static final String TRAINER_SUMMARY =
+        "SELECT p.idEntrenador, p.nombre, p.especialidad, m.status ";
+
     private static final String CLIENT_SEARCH = """
         AND (LOCATE(LOWER(:q), LOWER(CONCAT_WS(' ', p.nombre, p.apellido, p.documento))) > 0
              OR LOCATE(LOWER(:q), LOWER(i.email)) > 0)
@@ -47,8 +53,14 @@ class OperationalProfileStore {
         rs.getString(7), rs.getString(8), rs.getObject(9, LocalDate.class), TenantMembership.Status.valueOf(rs.getString(10))
     );
     private static final RowMapper<TrainerProfile> TRAINER_ROW = (rs, index) -> new TrainerProfile(
-        rs.getInt(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)
+        rs.getInt(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
+        TenantMembership.Status.valueOf(rs.getString(8))
     );
+    private static final RowMapper<ClientSummary> CLIENT_LIST_ROW = (rs, row) -> new ClientSummary(
+        rs.getInt(1), rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class),
+        TenantMembership.Status.valueOf(rs.getString(5)));
+    private static final RowMapper<TrainerSummary> TRAINER_LIST_ROW = (rs, row) -> new TrainerSummary(
+        rs.getInt(1), rs.getString(2), rs.getString(3), TenantMembership.Status.valueOf(rs.getString(4)));
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -56,16 +68,22 @@ class OperationalProfileStore {
         this.jdbc = jdbc;
     }
 
-    ResultPage<ClientProfile> clients(long tenant, String query, TenantMembership.Status status, int page, int size) {
-        String from = status == null ? CLIENT : CLIENT + " AND m.status = :membershipStatus";
-        var params = new MapSqlParameterSource("tenant", tenant)
-            .addValue("membershipStatus", status == null ? null : status.name());
-        return page(from, CLIENT_FIELDS, CLIENT_SEARCH, "p.idCliente", CLIENT_ROW, params, query, page, size);
+    ResultPage<ClientSummary> clients(long tenant, String query, TenantMembership.Status status, int page, int size) {
+        return page(CLIENT + membershipFilter(status), CLIENT_SUMMARY, CLIENT_SEARCH, "p.idCliente", CLIENT_LIST_ROW,
+            membershipParams(tenant, status), query, page, size);
     }
 
-    ResultPage<TrainerProfile> trainers(long tenant, String query, int page, int size) {
-        return page(TRAINER, TRAINER_FIELDS, TRAINER_SEARCH, "p.idEntrenador", TRAINER_ROW,
-            new MapSqlParameterSource("tenant", tenant), query, page, size);
+    ResultPage<TrainerSummary> trainers(long tenant, String query, TenantMembership.Status status, int page, int size) {
+        return page(TRAINER + membershipFilter(status), TRAINER_SUMMARY, TRAINER_SEARCH, "p.idEntrenador", TRAINER_LIST_ROW,
+            membershipParams(tenant, status), query, page, size);
+    }
+
+    private static String membershipFilter(TenantMembership.Status status) {
+        return status == null ? "" : " AND m.status = :membershipStatus";
+    }
+
+    private static MapSqlParameterSource membershipParams(long tenant, TenantMembership.Status status) {
+        return new MapSqlParameterSource("tenant", tenant).addValue("membershipStatus", status == null ? null : status.name());
     }
 
     ClientProfile client(long tenant, int id, Long viewer) {

@@ -18,19 +18,25 @@ class OperationalProfiles {
     private final ActiveTenantResolver resolver;
     private final OperationalProfileStore store;
 
-    OperationalProfiles(ActiveTenantResolver resolver, OperationalProfileStore store) {
+    private final TenantClassStore classes;
+    private final WorkoutStore workouts;
+
+    OperationalProfiles(ActiveTenantResolver resolver, OperationalProfileStore store,
+                        TenantClassStore classes, WorkoutStore workouts) {
         this.resolver = resolver;
         this.store = store;
+        this.classes = classes;
+        this.workouts = workouts;
     }
 
-    public ResultPage<ClientProfile> clients(String slug, String query, TenantMembership.Status status, int page, int size) {
+    public ResultPage<ClientSummary> clients(String slug, String query, TenantMembership.Status status, int page, int size) {
         var gym = requireManager(resolver.resolve(slug));
         return store.clients(gym.id(), search(query, page, size), status, page, size);
     }
 
-    public ResultPage<TrainerProfile> trainers(String slug, String query, int page, int size) {
+    public ResultPage<TrainerSummary> trainers(String slug, String query, TenantMembership.Status status, int page, int size) {
         var gym = requireManager(resolver.resolve(slug));
-        return store.trainers(gym.id(), search(query, page, size), page, size);
+        return store.trainers(gym.id(), search(query, page, size), status, page, size);
     }
 
     public ClientProfile client(String slug, int id) {
@@ -38,9 +44,32 @@ class OperationalProfiles {
         return store.client(gym.id(), id, viewer(gym.role(), MEMBER));
     }
 
+    public TrainerProfile ownTrainer(String slug) {
+        var gym = resolver.resolve(slug);
+        if (gym.role() != TRAINER) {
+            throw new AccessDeniedException("Acceso no autorizado a perfiles");
+        }
+        long identity = ActiveTenantResolver.requirePrincipal().identityId();
+        return store.trainer(gym.id(), workouts.ownTrainer(gym.id(), identity), identity);
+    }
+
     public TrainerProfile trainer(String slug, int id) {
         var gym = resolver.resolve(slug);
         return store.trainer(gym.id(), id, viewer(gym.role(), TRAINER));
+    }
+
+    public ResultPage<ClassDtos.Scheduled> assignedClasses(String slug, int id, int page, int size) {
+        var gym = resolver.resolve(slug);
+        search("", page, size);
+        store.trainer(gym.id(), id, viewer(gym.role(), TRAINER));
+        return classes.assigned(gym.id(), id, page, size);
+    }
+
+    public ResultPage<StudentSummary> assignedStudents(String slug, int id, int page, int size) {
+        var gym = resolver.resolve(slug);
+        search("", page, size);
+        store.trainer(gym.id(), id, viewer(gym.role(), TRAINER));
+        return workouts.students(gym.id(), id, page, size);
     }
 
     @Transactional

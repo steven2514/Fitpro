@@ -1,3 +1,4 @@
+import { useTenantAccess } from './api/tenant-access'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
@@ -5,6 +6,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
 import { AcceptInvitation } from './features/clients/accept-invitation'
+import { Trainers } from './features/trainers/trainers'
 import { Clients } from './features/clients/clients'
 import { Recovery } from './features/recovery/recovery'
 import { DashboardCharts, reportCharts, useChartPages } from './features/dashboard/charts'
@@ -204,6 +206,7 @@ function GymWorkspace() {
     <Routes>
       <Route index element={<GymHome gym={gym} />} />
       <Route path="clientes/*" element={<Clients gym={gym} />} />
+      <Route path="entrenadores/*" element={<Trainers gym={gym} />} />
       <Route path="*" element={<Navigate to={`/app/g/${encodeURIComponent(gym.slug)}`} replace />} />
     </Routes>
   </GymShell>
@@ -222,6 +225,8 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
       <nav id="gym-navigation" aria-label="Navegación del gimnasio" hidden={!sidebarOpen}>
         <NavLink to={gymPath} end><LayoutDashboard size={18} />{management ? 'Dashboard' : 'Inicio'}</NavLink>
         {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
+        {management && <NavLink to={`${gymPath}/entrenadores`}><Users size={18} />Entrenadores</NavLink>}
+        {gym.role === 'TRAINER' && <NavLink to={`${gymPath}/entrenadores/mi-perfil`}><Users size={18} />Mi ficha de entrenador</NavLink>}
         <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
       </nav>
     </aside>
@@ -231,7 +236,6 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
 
 function GymHome({ gym }: { gym: Gym }) {
   const navigate = useNavigate()
-  const client = useQueryClient()
   const management = gym.role === 'GYM_OWNER' || gym.role === 'GYM_ADMIN'
   const [period, setPeriod] = useState<Period>()
   const dashboardKey = gymKeys.dashboard(gym.slug)
@@ -256,24 +260,9 @@ function GymHome({ gym }: { gym: Gym }) {
     enabled: management && dashboard.isSuccess && !!chartPeriod,
   })
   const error = dashboard.error ?? charts.error
-  const status = error instanceof ApiError ? error.status : undefined
+  const status = useTenantAccess(error, gym)
   const scopeError = status === 403 || status === 409
-
-  useEffect(() => {
-    if (status !== 409 && status !== 403) return
-    const controller = new AbortController()
-    void activeGym(controller.signal).then(current => {
-      if (controller.signal.aborted || (current?.slug === gym.slug && current.role === gym.role)) return
-      client.removeQueries({ queryKey: ['gym'] })
-      client.removeQueries({ queryKey: authKeys.active })
-      navigate('/app/gimnasios', { replace: true, state: { gymChanged: true } })
-      void client.invalidateQueries({ queryKey: authKeys.gyms })
-    }).catch(() => {
-      // The current error stays visible until the user chooses another gym or retries.
-    })
-    return () => controller.abort()
-  }, [client, gym.role, gym.slug, navigate, status])
-  if (status === 401) return <SessionEnded />
+  if (status === 401) return <p role="status">La sesión terminó.</p>
   return <section>
     <div className="workspace-heading">
       <div><p>{roles[gym.role]}</p><h1>{gym.slug}</h1></div>

@@ -61,6 +61,11 @@ class TenantClassStore {
         return page(filter, FIELDS, ORDER, params, page, size, SCHEDULE);
     }
 
+    ResultPage<Scheduled> assigned(long tenant, int trainerId, int page, int size) {
+        var params = viewer(tenant, null).addValue("trainerId", trainerId);
+        return page(CLASSES + " AND c.Entrenador_idEntrenador = :trainerId ", FIELDS, ORDER, params, page, size, SCHEDULE);
+    }
+
     Scheduled detail(long tenant, int id, Long trainer) {
         return jdbc.query(FIELDS + CLASSES + " AND c.idClase = :id", viewer(tenant, trainer).addValue("id", id), SCHEDULE)
             .stream().findFirst().orElseThrow(TenantClassStore::classNotFound);

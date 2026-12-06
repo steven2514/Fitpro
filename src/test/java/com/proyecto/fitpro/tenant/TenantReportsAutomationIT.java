@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -266,6 +267,55 @@ class TenantReportsAutomationIT {
             .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].estado").value("VENCIDA"));
         mvc.perform(get("/api/v1/subscriptions").session(southStaff)
                 .param("clienteId", String.valueOf(northClient)).param("vigente", "true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void filtraEntrenadoresYRestringeClasesYAlumnosAlPerfilAutorizado() throws Exception {
+        GlobalIdentity coach = identity(north, TRAINER);
+        GlobalIdentity other = identity(north, TRAINER);
+        GlobalIdentity student = identity(north, MEMBER);
+        int trainerId = created(write(post("/api/v1/trainers"), northStaff, Map.of(
+            "email", coach.getEmail(), "profile", Map.of("nombre", "Entrenadora", "especialidad", "Fuerza", "telefono", "5550100"))));
+        int otherId = created(write(post("/api/v1/trainers"), northStaff, Map.of(
+            "email", other.getEmail(), "profile", Map.of("nombre", "Otro entrenador"))));
+        int clientId = client(northStaff, student);
+        contract(northStaff, clientId, plan(northStaff, "Plan para entrenar", 3000));
+        for (String name : List.of("Circuito uno", "Circuito dos")) {
+            int clazz = created(write(post("/api/v1/classes"), northStaff, Map.of(
+                "nombre", name, "diaSemana", "MONDAY", "hora", "07:30", "capacidad", 5,
+                "duracionMinutos", 30, "entrenadorId", trainerId)));
+            write(post("/api/v1/classes/" + clazz + "/enrollments"), northStaff, Map.of("clienteId", clientId))
+                .andExpect(status().isCreated());
+        }
+
+        mvc.perform(get("/api/v1/trainers").session(northStaff).param("q", "Fuerza")
+                .param("estadoMembresia", "ACTIVE").param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].estadoMembresia").value("ACTIVE"))
+            .andExpect(jsonPath("$.items[0].email").doesNotExist())
+            .andExpect(jsonPath("$.items[0].identityId").doesNotExist())
+            .andExpect(jsonPath("$.items[0].telefono").doesNotExist())
+            .andExpect(jsonPath("$.items[0].horario").doesNotExist());
+        var coachSession = login(coach, north);
+        mvc.perform(get("/api/v1/trainers/me").session(coachSession))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.telefono").value("5550100"));
+        String assigned = "/api/v1/trainers/" + trainerId;
+        mvc.perform(get(assigned + "/classes").session(coachSession).param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get(assigned + "/students").session(northStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(clientId))
+            .andExpect(jsonPath("$.items[0].email").doesNotExist());
+        mvc.perform(get(assigned + "/students").session(coachSession)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/trainers/" + otherId + "/students").session(coachSession)).andExpect(status().isNotFound());
+        mvc.perform(get(assigned + "/students").session(southStaff)).andExpect(status().isNotFound());
+        mvc.perform(get(assigned + "/classes").session(login(student, north))).andExpect(status().isForbidden());
+
+        jdbc.update("UPDATE tenant_membership SET status = 'SUSPENDED' WHERE tenant_id = ? AND identity_id = ?",
+            north.getId(), student.getId());
+        mvc.perform(get(assigned + "/students").session(coachSession))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
     }
 

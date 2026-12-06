@@ -35,3 +35,9 @@ Propietarios y administradores acceden desde **Socios**. La API combina búsqued
 Para registrar un perfil, el correo debe pertenecer a un socio con membresía activa en el gimnasio. El flujo de invitación solicita al servidor el envío de un código de un solo uso. El destinatario puede canjearlo en `/app/invitacion`. Si ya tiene cuenta debe autenticarse con el correo invitado. La eliminación solicita confirmación, conserva la identidad y la membresía y respeta las restricciones de integridad de MySQL.
 
 Las operaciones de escritura llevan CSRF y el gimnasio confirmado. Un conflicto vuelve a consultar la selección del servidor y nunca reenvía la escritura. Al cambiar un perfil se invalidan las consultas de socios e indicadores del gimnasio afectado. Para ensayar la invitación en la demo, usar el mismo SMTP de captura local que para la recuperación.
+
+## Entrenadores
+
+Propietarios y administradores pueden buscar entrenadores, filtrar por membresía, paginar, invitar con rol de entrenador y gestionar perfiles. El entrenador accede a **Mi ficha de entrenador** con una membresía activa y sin acciones de gestión. Los apartados de clases y alumnos son paginados. Un alumno autorizado tiene una inscripción en una clase asignada al entrenador y mantiene activas su identidad y su membresía de socio.
+
+Los listados de ambos módulos usan DTO mínimos. Los datos de contacto se reservan a las fichas permitidas por la API. Ante un 401 el frontend borra su caché privada. Tras un 403 o 409 contrasta el gimnasio y rol vigentes, limpia la caché cuando pierde el contexto y evita repetir escrituras.

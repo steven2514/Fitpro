@@ -1,9 +1,6 @@
+import type { Membership, Page } from '../../shared/profiles'
 import { tenantRequest } from '../../api/http'
 
-export type Membership = 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED'
-export const membershipLabels: Record<Membership, string> = {
-  INVITED: 'Invitada', ACTIVE: 'Activa', SUSPENDED: 'Suspendida', REVOKED: 'Revocada',
-}
 export interface ClientFields {
   nombre: string
   apellido: string
@@ -17,7 +14,7 @@ export interface Client extends ClientFields {
   fechaRegistro: string
   estadoMembresia: Membership
 }
-interface Page<T> { items: T[]; page: number; size: number; total: number }
+type ClientSummary = Pick<Client, 'id' | 'nombre' | 'apellido' | 'fechaRegistro' | 'estadoMembresia'>
 interface Subscription { id: number; plan: string; fechaInicio: string; fechaFin: string }
 
 export const clientKeys = {
@@ -28,7 +25,7 @@ export const clientKeys = {
 export function listClients(gym: string, q: string, status: Membership | '', page: number, signal: AbortSignal) {
   const params = new URLSearchParams({ q, page: String(page), size: '10' })
   if (status) params.set('estadoMembresia', status)
-  return tenantRequest<Page<Client>>(gym, `/clients?${params}`, { signal })
+  return tenantRequest<Page<ClientSummary>>(gym, `/clients?${params}`, { signal })
 }
 
 export function getClient(gym: string, id: number, signal: AbortSignal) {
