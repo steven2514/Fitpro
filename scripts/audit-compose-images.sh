@@ -10,7 +10,10 @@ for service in backend frontend db; do
   container=$(docker compose -p "$project" ps -q "$service")
   image=$(docker inspect --format '{{.Image}}' "$container")
   docker save "$image" -o "$temp/image.tar"
-  docker run --rm -v "$temp:/input:ro" -v "$cache:/cache" -v "$out:/report" aquasec/trivy:0.77.0 image     --input /input/image.tar --cache-dir /cache --scanners vuln --timeout 8m --format json     --output "/report/$service.json"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/cache \
+    -v "$temp:/input:ro" -v "$cache:/cache" -v "$out:/report" aquasec/trivy:0.77.0 image \
+    --input /input/image.tar --cache-dir /cache --scanners vuln --timeout 8m --format json \
+    --output "/report/$service.json"
   python3 - "$service" "$out/$service.json" <<'PY'
 import collections
 import json
