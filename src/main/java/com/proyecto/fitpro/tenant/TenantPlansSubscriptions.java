@@ -59,7 +59,7 @@ class TenantPlansSubscriptions {
     public ResultPage<SubscriptionView> subscriptions(String slug, Integer client, Filters filters, int page, int size) {
         var gym = resolveViewer(slug);
         validatePage(page, size);
-        Integer visibleClient = gym.role() == MEMBER ? ownClient(gym.id()) : client;
+        Integer visibleClient = gym.role() == MEMBER ? Integer.valueOf(ownClient(gym.id())) : client;
         if ((visibleClient != null && visibleClient < 1) || (filters.planId() != null && filters.planId() < 1)
                 || (filters.from() != null && filters.to() != null && filters.from().isAfter(filters.to()))
                 || (filters.from() != null && !supportedDate(filters.from()))

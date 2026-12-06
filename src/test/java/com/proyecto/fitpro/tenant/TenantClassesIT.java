@@ -338,6 +338,8 @@ class TenantClassesIT {
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].id").value(near)).andExpect(jsonPath("$.items[0].proximaAVencer").value(true))
             .andExpect(jsonPath("$.items[0].vigente").value(true));
+        mvc.perform(get(SUBSCRIPTIONS).session(northStaff))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2));
         mvc.perform(get(SUBSCRIPTIONS).session(northStaff).param("estado", "VENCIDA"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].id").value(expired));
