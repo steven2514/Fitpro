@@ -47,6 +47,13 @@ button, input { font: inherit; }
 button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: .65; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.skip-content { position: fixed; z-index: 20; inset-block-start: .75rem; inset-inline-start: .75rem;
+  transform: translateY(calc(-100% - 1rem)); padding: .75rem 1rem; border-radius: .5rem;
+  color: var(--accent-ink); background: var(--accent); font-weight: 800; }
+.skip-content:focus { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 h1 { margin: 0 0 1.75rem; font-size: clamp(1.85rem, 3vw, 2.75rem); line-height: 1.15; letter-spacing: -.04em; }
 .access-layout { min-height: 100svh; display: grid; grid-template-columns: 1.08fr 1fr; }
 .brand-panel {

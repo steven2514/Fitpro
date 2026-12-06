@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -44,7 +44,7 @@ class FitproFlujosTest {
     @Autowired private com.proyecto.fitpro.service.SuscripcionService suscripcionService;
 
     /** Sustituye el envío real de correos para poder leer el enlace de recuperación. */
-    @org.springframework.boot.test.mock.mockito.MockBean
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
     private com.proyecto.fitpro.service.NotificacionService notificacionService;
 
     @Autowired private com.proyecto.fitpro.config.IntentosLoginService intentosLogin;
@@ -80,7 +80,7 @@ class FitproFlujosTest {
     void registroDeAdministradorNoEsPublico() throws Exception {
         mvc.perform(get("/registroAdmin"))
             .andExpect(status().is3xxRedirection())
-            .andExpect(redirectedUrlPattern("**/login"));
+            .andExpect(redirectedUrl("/login"));
 
         mvc.perform(post("/registroAdmin").with(csrf())
                 .param("nombre", "Intruso").param("apellido", "X")

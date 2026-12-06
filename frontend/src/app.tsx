@@ -49,13 +49,14 @@ function ThemeToggle() {
 
 function PublicLayout() {
   return <div className="access-layout">
+    <a className="skip-content" href="#workspace-content">Saltar al contenido</a>
     <aside className="brand-panel">
       <div className="brand-lockup">
         <img src="/brand/ritunex-logo-4-dark.svg" alt="RITUNEX" width="700" height="220" />
         <p>Your gym. Connected.</p>
       </div>
     </aside>
-    <main className="access-main"><div className="access-actions"><ThemeToggle /></div><Outlet /></main>
+    <main className="access-main" id="workspace-content" tabIndex={-1}><div className="access-actions"><ThemeToggle /></div><Outlet /></main>
   </div>
 }
 
@@ -133,6 +134,7 @@ function SessionLayout() {
   }
 
   return <div className="session-layout">
+    <a className="skip-content" href="#workspace-content">Saltar al contenido</a>
     <header className="app-header">
       <img src="/brand/ritunex-logo-4-dark.svg" alt="RITUNEX" width="700" height="220" />
       <div>
@@ -141,7 +143,7 @@ function SessionLayout() {
           disabled={signOut.isPending} onClick={() => signOut.mutate()}><LogOut size={20} /></button>}
       </div>
     </header>
-    <main className="workspace">
+    <main className="workspace" id="workspace-content" tabIndex={-1}>
       {(signOut.isError && <Notice>No pudimos cerrar la sesión. Inténtalo de nuevo.</Notice>)}
       {session.isPending ? <p role="status">Comprobando sesión…</p>
         : session.isError ? <Notice>No pudimos comprobar la sesión.</Notice>

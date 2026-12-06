@@ -21,7 +21,12 @@ final class PlanSubscriptionDtos {
 
     record PlanDetails(@NotBlank @Size(max = 50) String nombre, @Size(max = 255) String descripcion,
                        @NotNull @PositiveOrZero Integer precioContrato, @NotNull @Positive @Max(3650) Integer duracionDias,
-                       @Size(max = 4000) String beneficios, boolean incluyeClases, boolean destacado) {}
+                       @Size(max = 4000) String beneficios, Boolean incluyeClases, Boolean destacado) {
+        PlanDetails {
+            incluyeClases = Boolean.TRUE.equals(incluyeClases);
+            destacado = Boolean.TRUE.equals(destacado);
+        }
+    }
 
     record PlanView(int id, String nombre, String descripcion, int precioContrato, int duracionDias,
                     String beneficios, boolean incluyeClases, boolean destacado, boolean activo, String moneda) {}

@@ -34,6 +34,8 @@ function totp(seed: string) {
 
 async function logIn(page: Page, email: string, password: string) {
   await page.goto('/app/acceso')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused()
   await page.getByLabel('Correo electrónico').fill(email)
   await page.locator('#password').fill(password)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
@@ -61,6 +63,12 @@ async function checkScreens(page: Page, modules: string[]) {
   }
 }
 
+async function checkTheme(page: Page) {
+  const before = await page.locator('html').getAttribute('data-theme')
+  await page.getByRole('button', { name: /Activar modo/ }).click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', before ?? '')
+}
+
 test('operational lifecycle, five roles, MFA, failures and revocation on a real MySQL database', async ({ browser }) => {
   const password = process.env.RITUNEX_E2E_PASSWORD
   const seed = process.env.RITUNEX_E2E_TOTP
@@ -77,6 +85,7 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await platformPage.getByRole('button', { name: 'Verificar acceso' }).click()
     await expect(platformPage.getByRole('heading', { name: 'Administración de plataforma' })).toBeVisible()
     await noOverflow(platformPage)
+    await checkTheme(platformPage)
     const findIdentity = async (email: string) =>
       (await request(global, '/platform/identities?q=' + encodeURIComponent(email))).items[0].id as number
     const ownerId = await findIdentity(emails.owner)
@@ -91,6 +100,8 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await logIn(ownerPage, emails.owner, password)
     await selectGym(ownerPage)
     await expect(ownerPage.getByRole('heading', { name: 'Operación del gimnasio' })).toBeVisible()
+    await noOverflow(ownerPage)
+    await checkTheme(ownerPage)
     const profile = await request(owner, '/clients', { email: emails.member, profile: { nombre: 'Socia', apellido: 'E2E' } }, slug, 201)
     const trainerProfile = await request(owner, '/trainers', { email: emails.trainer, profile: { nombre: 'Entrenador E2E' } }, slug, 201)
     const plan = await request(owner, '/plans', { nombre: 'Plan E2E', precioContrato: 60000, duracionDias: 30, incluyeClases: true }, slug, 201)
@@ -112,12 +123,15 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await adminPage.goto(path('pagos'))
     await expect(adminPage.getByRole('button', { name: 'Comprobante' })).toBeVisible()
     await noOverflow(adminPage)
+    await checkTheme(adminPage)
     const code = (await request(admin, '/attendance/tokens', { clientId: profile.id }, slug)).token
 
     const trainerPage = await trainer.newPage()
     await logIn(trainerPage, emails.trainer, password)
     await selectGym(trainerPage)
     await expect(trainerPage.getByRole('heading', { name: 'Panel del entrenador' })).toBeVisible()
+    await noOverflow(trainerPage)
+    await checkTheme(trainerPage)
     await request(trainer, '/payments', undefined, slug, 403)
     await request(trainer, '/progress/clients/' + profile.id, undefined, slug, 404)
     const routine = await request(trainer, '/workouts', { clienteId: profile.id, rutina: { nombre: 'Rutina E2E' } }, slug, 201)
@@ -129,6 +143,7 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await expect(memberPage.getByText('Almuerzo E2E', { exact: false })).toBeVisible()
     await expect(memberPage.getByRole('link', { name: /Rutina E2E/ })).toHaveAttribute('href', path('rutinas/' + routine.id) + '#ejercicios')
     await noOverflow(memberPage)
+    await checkTheme(memberPage)
     await request(member, '/reports/dashboard', undefined, slug, 403)
     await request(member, '/attendance/redeem', { token: code }, slug)
     await request(member, '/attendance/redeem', { token: code }, slug, 409)
@@ -143,10 +158,15 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await memberPage.reload()
     await expect(memberPage.getByRole('button', { name: 'Comprobante' })).toBeVisible()
 
-    await checkScreens(ownerPage, ['clientes', 'entrenadores', 'clases', 'planes', 'suscripciones',
-      'rutinas', 'nutricion', 'reportes', 'pagos', 'asistencia'])
-    await checkScreens(trainerPage, ['alumnos', 'clases', 'rutinas', 'entrenadores/mi-perfil'])
-    await checkScreens(memberPage, ['clases', 'rutinas', 'nutricion', 'progreso', 'mi-perfil', 'progreso/consentimiento'])
+    await checkScreens(ownerPage, ['clientes', 'clientes/nuevo', 'clientes/invitar', 'clientes/' + profile.id,
+      'clientes/' + profile.id + '/editar', 'entrenadores', 'entrenadores/nuevo', 'entrenadores/invitar',
+      'entrenadores/' + trainerProfile.id, 'clases', 'clases/nueva', 'clases/' + cls.id + '/editar',
+      'planes', 'planes/nuevo', 'planes/' + plan.id, 'suscripciones', 'suscripciones/' + subscription.id,
+      'rutinas', 'rutinas/catalogo', 'nutricion', 'reportes', 'pagos', 'asistencia'])
+    await checkScreens(trainerPage, ['alumnos', 'clases', 'clases/' + cls.id, 'rutinas',
+      'rutinas/' + routine.id + '/editar', 'entrenadores/mi-perfil'])
+    await checkScreens(memberPage, ['clases', 'clases/' + cls.id, 'rutinas', 'rutinas/' + routine.id,
+      'nutricion', 'progreso', 'mi-perfil', 'progreso/consentimiento', 'suscripciones', 'planes'])
 
     await request(global, '/platform/gyms/' + gym.id + '/status', { status: 'SUSPENDED' }, undefined, 200, 'PUT')
     await request(owner, '/reports/dashboard', undefined, slug, 403)

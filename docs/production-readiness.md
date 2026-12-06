@@ -2,7 +2,7 @@
 
 ## Arquitectura y alcance
 
-React y TypeScript se sirven como archivos estáticos. El proxy del mismo origen sirve `/api/v1` desde Spring Boot 3 y Java 21. MySQL 8.4 aplica Flyway antes de que Hibernate valide el esquema. La sesión global es una cookie HttpOnly y SameSite=Lax. Las escrituras requieren CSRF. El cliente envía `X-Fortiva-Tenant` y el servidor contrasta el encabezado con el gimnasio de la sesión. En producción, la cookie requiere HTTPS.
+React y TypeScript se sirven como archivos estáticos. El proxy del mismo origen sirve `/api/v1` desde Spring Boot 4 y Java 21. MySQL 8.4 aplica Flyway antes de que Hibernate valide el esquema. La sesión global es una cookie HttpOnly y SameSite=Lax. Las escrituras requieren CSRF. El cliente envía `X-Fortiva-Tenant` y el servidor contrasta el encabezado con el gimnasio de la sesión. En producción, la cookie requiere HTTPS.
 
 | Superficie | Reglas verificadas en código y suites |
 | --- | --- |
@@ -49,7 +49,7 @@ Para ejecutar el entorno de prueba, proveer contraseñas desechables y ejecutar 
 
 El inventario Maven de ejecución se revisa con `mvn dependency:list -DincludeScope=runtime -DoutputFile=target/dependencies.txt` y `python scripts/audit-maven-runtime.py target/dependencies.txt`. Solo se envían nombres y versiones públicas a OSV. Se fijaron Jackson 2.21.7, Log4j 2.25.5 y Tomcat 10.1.59, versiones que corrigen los avisos de esas dependencias en el inventario original.
 
-Spring Framework 6.2.19 tiene avisos para determinadas formas de renderizar errores HTML, flujos SSE con fragmentos y vistas XSLT. La revisión del código no encontró uso de esas API y el proxy excluye las rutas heredadas. El parche de la línea 6.2 requiere soporte Enterprise. La opción pública es migrar a una línea de Spring Boot compatible con Framework 7 corregido y repetir las pruebas antes de una salida pública. [Aviso de errores HTML](https://spring.io/security/cve-2026-59281/) [Aviso de SSE](https://spring.io/security/cve-2026-47890/) [Aviso de XSLT](https://spring.io/security/cve-2026-47884/)
+La línea anterior de Spring Framework 6.2.19 tenía avisos para determinadas formas de renderizar errores HTML, flujos SSE con fragmentos y vistas XSLT. El parche de esa línea requiere soporte Enterprise. La versión candidata usa Framework 7.0.11 desde Maven Central y la matriz de revalidación indica qué quedó corregido. [Aviso de errores HTML](https://spring.io/security/cve-2026-59281/) [Aviso de SSE](https://spring.io/security/cve-2026-47890/) [Aviso de XSLT](https://spring.io/security/cve-2026-47884/)
 
 ## Decisión de salida y riesgos pendientes
 
@@ -58,3 +58,23 @@ Spring Framework 6.2.19 tiene avisos para determinadas formas de renderizar erro
 - **Pendiente.** Validar límites con tráfico realista detrás del proxy y completar el escaneo del sistema operativo de las imágenes. La revisión npm en CI consulta vulnerabilidades conocidas y falla para severidad alta.
 - **Pendiente.** Completar la auditoría visual manual de todas las pantallas y los flujos OAuth global de Google, WebAuthn, reaprovisionamiento y administración avanzada de dispositivos. TOTP protege la administración global, pero una llave de seguridad es preferible para operaciones de alto riesgo.
 - **Opciones de arquitectura.** Compose sirve para reproducir el entorno en una máquina o runner. En un hosting de contenedores se requieren TLS y persistencia MySQL. Con frontend estático separado se necesita un proxy de mismo origen hacia el backend o un diseño explícito de cookies, CORS y CSRF verificado antes de producción.
+
+## Revalidación de la versión candidata
+
+La rama de endurecimiento migra a Spring Boot 4.1.3 y conserva Java 21. El BOM público incluye Spring Framework 7.0.11, Spring Security 7.1.3, Hibernate 7.4.15.Final, Flyway 12.4.0 y el conector MySQL 26.10.0. La base de pruebas sigue en MySQL 8.4. No se añadió ninguna migración al esquema. Jackson 3 mantiene los valores predeterminados de serialización de la API anterior y las pruebas se ejecutan con Testcontainers 2.0.5 y los módulos de prueba de Boot 4. El registro administrativo heredado conserva su protección y usa la redirección relativa de Security 7.
+
+| Aviso o grupo | Estado | Aplicabilidad y evidencia |
+| --- | --- | --- |
+| CVE-2026-59281 | Resuelto | El aviso cubría el renderizado de errores HTML en ciertas configuraciones. La versión de Framework instalada supera la primera versión pública corregida. [Aviso oficial](https://spring.io/security/cve-2026-59281/) |
+| CVE-2026-47890 | Resuelto | Afectaba ciertos flujos SSE con fragmentos. La aplicación no usa ese flujo y el componente quedó actualizado. [Aviso oficial](https://spring.io/security/cve-2026-47890/) |
+| CVE-2026-47884 | Resuelto | Afectaba vistas XSLT. RITUNEX no registra esas vistas y el componente quedó actualizado. [Aviso oficial](https://spring.io/security/cve-2026-47884/) |
+| Avisos previos de Jackson, Log4j y Tomcat | Resueltos en el inventario | El nuevo escaneo no devolvió avisos en las 113 dependencias Maven de ejecución. npm se revisa por separado en CI. |
+| Imagen del frontend y proxy | Remediación y reescaneo | La primera imagen mostró 9 críticos y 96 altos, incluidos parches disponibles en Nginx, OpenSSL, curl y paquetes Alpine. Actualizar Alpine redujo el total a 33, pero quedaron 6 críticos y 13 altos en Nginx 1.28. La imagen pasa a Nginx 1.30.8 con el repositorio oficial vigente y conserva su ejecución sin privilegios. El informe Trivy por imagen verifica el resultado. |
+| Imagen de MySQL 8.4 | Pendiente de evaluación para salida pública | La primera auditoría registró 2 críticos y 33 altos. Los críticos son CVE-2026-144304 en certifi y CVE-2025-68121 en la biblioteca estándar de Go de gosu. Los avisos altos también incluyen cryptography, pyOpenSSL y urllib3. Hay componentes auxiliares y de arranque además del servidor SQL. El hallazgo de una dependencia no confirma que la ruta vulnerable se use en RITUNEX. Compose mantiene MySQL en red privada y la copia se restauró en una instancia sin red. |
+| Imagen de backend | 0 altos o críticos en el primer escaneo | Se registraron 133 medios y 12 bajos. El inventario Maven independiente y el informe de imagen conservan alcances diferentes. |
+
+El entorno de CI exige HTTPS en el proxy de prueba. Curl verifica el certificado efímero y los atributos `Secure`, `HttpOnly` y `SameSite=Lax`. La excepción de confianza de Playwright solo se activa para su certificado efímero. El servidor ignora encabezados reenviados por defecto. Si se usa la estrategia nativa, configurar `TRUSTED_PROXY_REGEX` para los proxies autorizados, bloquear el acceso directo y comprobar que el proxy descarta encabezados reenviados del cliente. El límite por IP depende de que ese borde esté bien configurado. Los límites por cuenta se comparten en MySQL y la sesión sigue alojada en memoria por réplica.
+
+El ensayo de recuperación de CI exporta la base ficticia tras el recorrido Playwright y restaura el SQL en una segunda instancia MySQL 8.4 sin red y con almacenamiento temporal. Compara 11 conteos y 11 checksums, valida Flyway y comprueba relaciones de pagos y asistencia. El respaldo ficticio se elimina al terminar. Los requisitos de un respaldo operativo cifrado y una restauración fuera del entorno de producción se mantienen.
+
+El recorrido visual incluye las pantallas principales y formularios de socios, entrenadores, clases, planes, suscripciones, rutinas, nutrición, reportes, pagos, asistencia y perfil con datos ficticios de cinco roles. Comprueba navegación por teclado, ausencia de desbordamiento móvil y cambio de tema. El resultado automatizado no sustituye la evaluación con lectores de pantalla y dispositivos reales, ni una revisión manual de todos los estados secundarios.
