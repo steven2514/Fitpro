@@ -252,8 +252,9 @@ class PlatformAdmin {
     }
 
     private static MapSqlParameterSource search(String query) {
-        if (query.length() > 254) throw problem(HttpStatus.BAD_REQUEST, "Búsqueda demasiado larga");
-        return new MapSqlParameterSource("q", query.strip());
+        String term = query == null ? "" : query.strip();
+        if (term.length() > 254) throw problem(HttpStatus.BAD_REQUEST, "Búsqueda demasiado larga");
+        return new MapSqlParameterSource("q", term);
     }
 
     private <T> ResultPage<T> page(String fields, String from, String order, MapSqlParameterSource args, int page,

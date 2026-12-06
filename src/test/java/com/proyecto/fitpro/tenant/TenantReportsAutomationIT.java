@@ -397,6 +397,8 @@ class TenantReportsAutomationIT {
         mvc.perform(get(base + "/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get(base + "/dashboard").session(northStaff)).andExpect(status().isForbidden());
         mvc.perform(get(base + "/dashboard").session(session)).andExpect(status().isOk());
+        mvc.perform(get(base + "/gyms").session(session)).andExpect(status().isOk());
+        mvc.perform(get(base + "/identities").session(session)).andExpect(status().isOk());
         write(post(AUTH + "/gym"), session, Map.of("slug", north.getSlug())).andExpect(status().isForbidden());
         var owner = identity(south, GYM_OWNER);
         var input = Map.of("slug", "plataforma-" + UUID.randomUUID().toString().substring(0, 8),
