@@ -145,6 +145,40 @@ class TenantClassesIT {
     }
 
     @Test
+    void buscaPorNombreYEntrenadorSinAmpliarElGimnasioNiLaAsignacion() throws Exception {
+        GlobalIdentity trainer = identity(north, TRAINER);
+        int assigned = trainer(northStaff, trainer);
+        int own = createClass(northStaff, schedule("Circuito Norte", 2, assigned));
+        createClass(northStaff, schedule("Circuito sin asignar", 4, null));
+        createClass(southStaff, schedule("Circuito Sur", 4, null));
+        mvc.perform(get(CLASSES).session(northStaff).param("q", "circuito").param("diaSemana", "MONDAY").param("size", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
+            .andExpect(jsonPath("$.items.length()").value(1));
+        mvc.perform(get(CLASSES).session(login(trainer, north)).param("q", "circuito").param("disponibles", "true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(own));
+        mvc.perform(get(CLASSES).session(northStaff).param("q", "Circuito Sur"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void laVistaDeElegibilidadNoSustituyeLaValidacionAlInscribirse() throws Exception {
+        GlobalIdentity member = identity(north, MEMBER);
+        int client = client(northStaff, member);
+        int subscription = contract(northStaff, client, plan(northStaff, "Plan elegible", true));
+        int id = createClass(northStaff, schedule("Horario", 2, null));
+        String own = CLASSES + "/" + id + "/enrollment";
+        var session = login(member, north);
+        mvc.perform(get(own).session(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.elegible").value(true)).andExpect(jsonPath("$.inscrito").value(false));
+
+        write(post(SUBSCRIPTIONS + "/" + subscription + "/cancel"), northStaff, Map.of()).andExpect(status().isNoContent());
+        write(post(own), session, Map.of()).andExpect(status().isConflict());
+        mvc.perform(get(own).session(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.elegible").value(false)).andExpect(jsonPath("$.inscrito").value(false));
+    }
+
+    @Test
     void lasAltasFallanSiNoExisteUnaSuscripcionVerificableDelGimnasio() throws Exception {
         GlobalIdentity member = identity(north, MEMBER);
         int client = client(northStaff, member);
@@ -176,6 +210,8 @@ class TenantClassesIT {
         String route = CLASSES + "/" + id + "/enrollment";
         MockHttpSession firstSession = login(first, north);
         MockHttpSession secondSession = login(second, north);
+        mvc.perform(get(route).session(firstSession)).andExpect(status().isOk()).andExpect(jsonPath("$.elegible").value(true));
+        mvc.perform(get(route).session(secondSession)).andExpect(status().isOk()).andExpect(jsonPath("$.elegible").value(true));
         assertThat(race(() -> result(post(route), firstSession), () -> result(post(route), secondSession)))
             .containsExactlyInAnyOrder(201, 409);
         assertThat(enrolled(id)).isOne();

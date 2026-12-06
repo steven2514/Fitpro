@@ -15,9 +15,13 @@ class TenantEnrollmentEligibility {
         this.subscriptions = subscriptions;
     }
 
+    boolean qualifies(long tenantId, int clientId, LocalDate today) {
+        return subscriptions.qualifiesForClasses(tenantId, clientId, today);
+    }
+
     // El llamador mantiene bloqueada en modo compartido la fila del cliente durante el alta.
     void requireVerified(long tenantId, int clientId, LocalDate today) {
-        if (!subscriptions.qualifiesForClasses(tenantId, clientId, today)) {
+        if (!qualifies(tenantId, clientId, today)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Se necesita una suscripción vigente con acceso a clases en este gimnasio");
         }

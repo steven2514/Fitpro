@@ -1,11 +1,12 @@
 import { useTenantAccess } from './api/tenant-access'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
+import { Building2, CalendarDays, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { activeGym, authKeys, gymKeys, gyms, login, logout, roles, selectGym, type Gym } from './api/auth'
 import { ApiError, resetCsrf, tenantRequest } from './api/http'
 import { AcceptInvitation } from './features/clients/accept-invitation'
+import { Classes } from './features/classes/classes'
 import { Trainers } from './features/trainers/trainers'
 import { Clients } from './features/clients/clients'
 import { Recovery } from './features/recovery/recovery'
@@ -207,6 +208,7 @@ function GymWorkspace() {
       <Route index element={<GymHome gym={gym} />} />
       <Route path="clientes/*" element={<Clients gym={gym} />} />
       <Route path="entrenadores/*" element={<Trainers gym={gym} />} />
+      <Route path="clases/*" element={<Classes gym={gym} />} />
       <Route path="*" element={<Navigate to={`/app/g/${encodeURIComponent(gym.slug)}`} replace />} />
     </Routes>
   </GymShell>
@@ -227,6 +229,7 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
         {management && <NavLink to={`${gymPath}/entrenadores`}><Users size={18} />Entrenadores</NavLink>}
         {gym.role === 'TRAINER' && <NavLink to={`${gymPath}/entrenadores/mi-perfil`}><Users size={18} />Mi ficha de entrenador</NavLink>}
+        <NavLink to={`${gymPath}/clases`}><CalendarDays size={18} />{gym.role === 'TRAINER' ? 'Mis clases' : 'Clases'}</NavLink>
         <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
       </nav>
     </aside>

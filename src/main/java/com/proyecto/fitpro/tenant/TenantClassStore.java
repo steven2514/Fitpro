@@ -52,9 +52,13 @@ class TenantClassStore {
         this.jdbc = jdbc;
     }
 
-    ResultPage<Scheduled> list(long tenant, Long trainer, DayOfWeek day, boolean available, int page, int size) {
+    ResultPage<Scheduled> list(long tenant, Long trainer, String search, DayOfWeek day, boolean available, int page, int size) {
         var params = viewer(tenant, trainer).addValue("day", day == null ? null : day.name(), Types.VARCHAR);
         String filter = CLASSES + " AND (:day IS NULL OR c.dia_semana = :day) ";
+        if (!search.isEmpty()) {
+            filter += " AND LOCATE(LOWER(:search), LOWER(CONCAT_WS(' ', c.nombre, c.descripcion, e.nombre))) > 0 ";
+            params.addValue("search", search);
+        }
         if (available) {
             filter += " AND " + OCCUPIED + " < c.capacidad ";
         }

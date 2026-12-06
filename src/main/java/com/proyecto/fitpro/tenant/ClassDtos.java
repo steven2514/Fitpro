@@ -22,5 +22,5 @@ final class ClassDtos {
 
     record Register(@NotNull @Positive Integer clienteId) {}
     record Participant(int clienteId, String nombre, String apellido) {}
-    record OwnEnrollment(boolean inscrito) {}
+    record OwnEnrollment(boolean inscrito, boolean elegible) {}
 }

@@ -28,10 +28,14 @@ class TenantClasses {
         this.eligibility = eligibility;
     }
 
-    public ResultPage<Scheduled> list(String slug, DayOfWeek day, boolean available, int page, int size) {
+    public ResultPage<Scheduled> list(String slug, String query, DayOfWeek day, boolean available, int page, int size) {
         var gym = resolver.resolve(slug);
         validatePage(page, size);
-        return store.list(gym.id(), trainerViewer(gym), day, available, page, size);
+        String search = query == null ? "" : query.strip();
+        if (search.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda no válida");
+        }
+        return store.list(gym.id(), trainerViewer(gym), search, day, available, page, size);
     }
 
     public Scheduled detail(String slug, int id) {
@@ -52,7 +56,9 @@ class TenantClasses {
     public OwnEnrollment ownEnrollment(String slug, int id) {
         var gym = member(resolver.resolve(slug));
         store.detail(gym.id(), id, null);
-        return new OwnEnrollment(store.isEnrolled(gym.id(), id, ownClient(gym.id())));
+        int client = ownClient(gym.id());
+        return new OwnEnrollment(store.isEnrolled(gym.id(), id, client),
+            eligibility.qualifies(gym.id(), client, LocalDate.now(gym.timeZone())));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

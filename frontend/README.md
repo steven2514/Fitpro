@@ -41,3 +41,9 @@ Las operaciones de escritura llevan CSRF y el gimnasio confirmado. Un conflicto 
 Propietarios y administradores pueden buscar entrenadores, filtrar por membresía, paginar, invitar con rol de entrenador y gestionar perfiles. El entrenador accede a **Mi ficha de entrenador** con una membresía activa y sin acciones de gestión. Los apartados de clases y alumnos son paginados. Un alumno autorizado tiene una inscripción en una clase asignada al entrenador y mantiene activas su identidad y su membresía de socio.
 
 Los listados de ambos módulos usan DTO mínimos. Los datos de contacto se reservan a las fichas permitidas por la API. Ante un 401 el frontend borra su caché privada. Tras un 403 o 409 contrasta el gimnasio y rol vigentes, limpia la caché cuando pierde el contexto y evita repetir escrituras.
+
+## Clases e inscripciones
+
+El calendario muestra horarios semanales recurrentes en la zona del gimnasio. El listado y el calendario comparten búsqueda por clase, descripción o entrenador, filtro por día y disponibilidad, y paginación del servidor. Los gestores asignan entrenadores activos y gestionan inscripciones. Cada entrenador consulta únicamente sus clases y participantes. Los socios ven y modifican su propia inscripción. El servidor confirma el beneficio de clases, vigencia y cupos dentro de la transacción de alta. La vista de elegibilidad es informativa.
+
+Los cambios actualizan los indicadores y las fichas relacionadas del gimnasio seleccionado. Un 409 refresca los cupos y verifica el contexto sin repetir la escritura.
