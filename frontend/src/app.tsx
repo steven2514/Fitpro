@@ -13,6 +13,8 @@ import { Reports } from './features/reports/reports'
 import { TrainerHome, TrainerStudents } from './features/trainers/dashboard'
 import { MemberHome, MemberProfile } from './features/members/dashboard'
 import { Platform, PlatformLink } from './features/platform/platform'
+import { LedgerSummary, Payments } from './features/operations/payments'
+import { Attendance } from './features/operations/attendance'
 import { Progress } from './features/wellness/progress'
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
@@ -227,6 +229,8 @@ function GymWorkspace() {
       <Route path="rutinas/*" element={<Workouts gym={gym} />} />
       <Route path="nutricion" element={<Nutrition gym={gym} />} />
       <Route path="reportes" element={<Reports gym={gym} />} />
+      <Route path="pagos" element={<Payments gym={gym} />} />
+      <Route path="asistencia" element={<Attendance gym={gym} />} />
       <Route path="progreso/*" element={<Progress gym={gym} />} />
       <Route path="planes/*" element={<Plans gym={gym} />} />
       <Route path="suscripciones/*" element={<Subscriptions gym={gym} />} />
@@ -250,6 +254,10 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
         {management && <NavLink to={`${gymPath}/entrenadores`}><Users size={18} />Entrenadores</NavLink>}
         {management && <NavLink to={`${gymPath}/reportes`}><LayoutDashboard size={18} />Reportes</NavLink>}
+        {(management || gym.role === 'MEMBER') && <>
+          <NavLink to={`${gymPath}/pagos`}><CreditCard size={18} />{management ? 'Pagos' : 'Mis pagos'}</NavLink>
+          <NavLink to={`${gymPath}/asistencia`}><CalendarDays size={18} />{management ? 'Asistencia' : 'Mi asistencia'}</NavLink>
+        </>}
         {gym.role === 'TRAINER' && <>
           <NavLink to={`${gymPath}/alumnos`}><Users size={18} />Mis alumnos</NavLink>
           <NavLink to={`${gymPath}/entrenadores/mi-perfil`}><Users size={18} />Mi ficha de entrenador</NavLink>
@@ -312,6 +320,7 @@ function GymHome({ gym }: { gym: Gym }) {
       <button className="secondary" onClick={() => void dashboard.refetch()}>Reintentar indicadores</button>}
     {management && dashboard.data && !dashboard.isError && !scopeError && <>
       <DashboardMetrics data={dashboard.data} />
+      <LedgerSummary gym={gym} period={dashboard.data.periodo} />
       <DashboardPeriod key={dashboard.data.periodo.desde + '/' + dashboard.data.periodo.hastaExclusivo}
         data={dashboard.data} apply={setPeriod} reset={() => setPeriod(undefined)} />
       {charts.isPending && <p role="status">Cargando gráficos…</p>}

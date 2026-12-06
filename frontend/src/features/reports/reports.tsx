@@ -5,6 +5,7 @@ import type { Gym } from '../../api/auth'
 import { tenantCsv, tenantRequest } from '../../api/http'
 import { Pager, ProfileProblem, type Page } from '../../shared/profiles'
 import { DashboardPeriod, type DashboardData, type Period } from '../dashboard/dashboard'
+import { LedgerSummary } from '../operations/payments'
 
 type Report = 'GROWTH' | 'SUBSCRIPTIONS' | 'CLASSES'
 type Export = Report | 'DASHBOARD' | 'PLANS'
@@ -169,12 +170,13 @@ function ManagementReports({ gym }: { gym: Gym }) {
       <dl className="gym-grid">{Object.entries({ vigentes: 'Vigentes', vencidas: 'Vencidas', canceladas: 'Canceladas', proximas: 'Próximas a vencer (5 días)' })
         .map(([key, label]) => <div className="metric" key={key}><dt>{label}</dt>
           <dd>{count.format(report.data.contracts!.estados[key as keyof Contracts['estados']])}</dd></div>)}</dl>
-      <p>Los importes corresponden a contratos iniciados en el periodo. Los pagos recibidos aún no se registran en este reporte.</p>
+      <p>Los importes por plan corresponden a contratos iniciados en el periodo. Los cobros y saldos se muestran por separado.</p>
       {metrics.isSuccess && <p>Importe contratado total · <strong>{money.format(metrics.data.importeContratadoCop)}</strong></p>}
       <Chart title="Importes contratados por plan" format={money.format} rows={report.data.contracts.planes.items.map(row => ({
         id: row.planId, label: row.nombre, value: row.importeContratadoCop, detail: count.format(row.contratos) + ' contratos',
       }))} />
       <Pager {...report.data.contracts.planes} change={setPage} />
+      {metrics.isSuccess && <LedgerSummary gym={gym} period={metrics.data.periodo} csv />}
     </>}
     {report.isSuccess && report.data.classes && <>
       <p>Ocupación actual de las clases recurrentes del gimnasio.</p>

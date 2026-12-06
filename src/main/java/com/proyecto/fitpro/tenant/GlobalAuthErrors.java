@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(assignableTypes = {
     GlobalAuthController.class, OperationalProfilesController.class, TenantClassesController.class,
     TenantPlansSubscriptionsController.class, TenantWorkoutsController.class, TenantNutritionProgressController.class,
-    TenantReportsController.class, PlatformController.class
+    TenantReportsController.class, PlatformController.class, GymOperationsController.class
 })
 class GlobalAuthErrors {
 
