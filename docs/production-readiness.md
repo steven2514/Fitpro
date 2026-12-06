@@ -78,3 +78,7 @@ El entorno de CI exige HTTPS en el proxy de prueba. Curl verifica el certificado
 El ensayo de recuperación de CI exporta la base ficticia tras el recorrido Playwright y restaura el SQL en una segunda instancia MySQL 8.4 sin red y con almacenamiento temporal. Compara 11 conteos y 11 checksums, valida Flyway y comprueba relaciones de pagos y asistencia. El respaldo ficticio se elimina al terminar. Los requisitos de un respaldo operativo cifrado y una restauración fuera del entorno de producción se mantienen.
 
 El recorrido visual incluye las pantallas principales y formularios de socios, entrenadores, clases, planes, suscripciones, rutinas, nutrición, reportes, pagos, asistencia y perfil con datos ficticios de cinco roles. Comprueba navegación por teclado, ausencia de desbordamiento móvil y cambio de tema. El resultado automatizado no sustituye la evaluación con lectores de pantalla y dispositivos reales, ni una revisión manual de todos los estados secundarios.
+
+## Control final de publicación
+
+La configuración inicial contempla una réplica de backend. Consulta el [inventario de 35 hallazgos de MySQL, imágenes fijadas y control de publicación](image-security.md) para los requisitos y riesgos residuales.
