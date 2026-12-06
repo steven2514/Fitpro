@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Gym } from '../../api/auth'
@@ -84,6 +84,13 @@ function WorkoutDetail({ gym, row }: { gym: Gym; row: Workout }) {
   const [confirm, setConfirm] = useState<'workout' | Exercise>()
   const navigate = useNavigate()
   const location = useLocation()
+  const exercisesHeading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (location.hash === '#ejercicios') {
+      exercisesHeading.current?.focus({ preventScroll: true })
+      exercisesHeading.current?.scrollIntoView?.()
+    }
+  }, [location.hash])
   const changed = useWorkoutChanges(gym.slug)
   const entries = useQuery({
     queryKey: [...workoutKeys.detail(gym.slug, row.id), 'exercises', page],
@@ -117,7 +124,7 @@ function WorkoutDetail({ gym, row }: { gym: Gym; row: Workout }) {
       description={confirm === 'workout' ? 'La rutina y sus ejercicios se eliminarán de este gimnasio.' : `Se eliminará ${confirm.nombre} de esta rutina.`}
       pending={removal.isPending} cancel={() => setConfirm(undefined)} confirm={() => removal.mutate(confirm)} />}
     {removal.isError && <BillingProblem gym={gym} error={removal.error} fallback="No pudimos completar la eliminación." />}
-    <div className="client-title"><h2>Ejercicios</h2>
+    <div className="client-title"><h2 id="ejercicios" ref={exercisesHeading} tabIndex={-1}>Ejercicios</h2>
       {canEdit(gym) && !editor && <button className="secondary" onClick={() => setEditor('new')}>Añadir ejercicio</button>}
     </div>
     {editor && <ExerciseEditor key={editor === 'new' ? 'new' : editor.id} gym={gym} routine={row.id}

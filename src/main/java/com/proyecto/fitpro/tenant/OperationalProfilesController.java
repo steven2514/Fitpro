@@ -32,6 +32,16 @@ class OperationalProfilesController {
         return profiles.client(gym(request), id);
     }
 
+    @GetMapping("/clients/me")
+    MemberProfile memberProfile(HttpServletRequest request) {
+        return profiles.memberProfile(gym(request));
+    }
+
+    @GetMapping("/clients/me/dashboard")
+    MemberDashboard memberDashboard(HttpServletRequest request) {
+        return profiles.memberDashboard(gym(request));
+    }
+
     @PostMapping("/clients")
     @ResponseStatus(HttpStatus.CREATED)
     ClientProfile createClient(HttpServletRequest request, @Valid @RequestBody NewClient input) {

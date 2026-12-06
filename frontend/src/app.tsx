@@ -11,6 +11,7 @@ import { Subscriptions } from './features/subscriptions/subscriptions'
 import { Nutrition } from './features/wellness/nutrition'
 import { Reports } from './features/reports/reports'
 import { TrainerHome, TrainerStudents } from './features/trainers/dashboard'
+import { MemberHome, MemberProfile } from './features/members/dashboard'
 import { Progress } from './features/wellness/progress'
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
@@ -212,7 +213,10 @@ function GymWorkspace() {
   const gym = confirmed.data
   return <GymShell key={gym.slug} gym={gym}>
     <Routes>
-      <Route index element={gym.role === 'TRAINER' ? <TrainerHome gym={gym} /> : <GymHome gym={gym} />} />
+      <Route index element={gym.role === 'TRAINER' ? <TrainerHome gym={gym} />
+        : gym.role === 'MEMBER' ? <MemberHome gym={gym} /> : <GymHome gym={gym} />} />
+      <Route path="mi-perfil" element={gym.role === 'MEMBER' ? <MemberProfile gym={gym} />
+        : <p role="alert" className="notice">Esta sección está reservada al socio.</p>} />
       <Route path="alumnos" element={gym.role === 'TRAINER' ? <TrainerStudents gym={gym} />
         : <p className="notice" role="alert">Esta sección está reservada al entrenador.</p>} />
       <Route path="clientes/*" element={<Clients gym={gym} />} />
@@ -240,7 +244,7 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
       <button type="button" className="icon-button" aria-label="Menú del gimnasio" aria-controls="gym-navigation"
         aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={21} /></button>
       <nav id="gym-navigation" aria-label="Navegación del gimnasio" hidden={!sidebarOpen}>
-        <NavLink to={gymPath} end><LayoutDashboard size={18} />{management ? 'Dashboard' : gym.role === 'TRAINER' ? 'Mi panel' : 'Inicio'}</NavLink>
+        <NavLink to={gymPath} end><LayoutDashboard size={18} />{management ? 'Dashboard' : gym.role === 'TRAINER' ? 'Mi panel' : 'Mi inicio'}</NavLink>
         {management && <NavLink to={`${gymPath}/clientes`}><Users size={18} />Socios</NavLink>}
         {management && <NavLink to={`${gymPath}/entrenadores`}><Users size={18} />Entrenadores</NavLink>}
         {management && <NavLink to={`${gymPath}/reportes`}><LayoutDashboard size={18} />Reportes</NavLink>}
@@ -254,7 +258,10 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
           {management ? 'Suscripciones' : 'Mis suscripciones'}</NavLink>}
         <NavLink to={`${gymPath}/rutinas`}><Dumbbell size={18} />{gym.role === 'MEMBER' ? 'Mis rutinas' : 'Rutinas'}</NavLink>
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/nutricion`}>{management ? 'Nutrición' : 'Mi alimentación'}</NavLink>}
-        {gym.role === 'MEMBER' && <NavLink to={`${gymPath}/progreso`}>Mi progreso</NavLink>}
+        {gym.role === 'MEMBER' && <>
+          <NavLink to={`${gymPath}/progreso`}>Mi progreso</NavLink>
+          <NavLink to={`${gymPath}/mi-perfil`}><Users size={18} />Mi perfil</NavLink>
+        </>}
         <Link to="/app/gimnasios"><Building2 size={18} />Seleccionar gimnasio</Link>
       </nav>
     </aside>
