@@ -34,3 +34,5 @@ build/
 
 ### Secretos ###
 .env
+frontend/playwright-report/
+frontend/test-results/

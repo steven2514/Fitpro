@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Gym } from '../../api/auth'
-import { tenantRequest } from '../../api/http'
+import { ApiError, tenantRequest } from '../../api/http'
 import { Pager, type Page } from '../../shared/profiles'
 import { ProfilePicker, type Choice } from '../classes/shared'
 import { ActionConfirm } from '../subscriptions/shared'
@@ -42,8 +42,19 @@ function Redeem({ gym, done }: { gym: Gym; done: () => void }) {
   useEffect(() => {
     if (/^#[A-Za-z0-9_-]{43}$/.test(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   }, [])
-  const save = useOperation(gym, 'attendance', (value: string) =>
-    tenantRequest<Visit>(gym.slug, '/attendance/redeem', { method: 'POST', body: { token: value } }),
+  const save = useOperation(gym, 'attendance', async (value: string) => {
+    const options = { method: 'POST' as const, body: { token: value } }
+    try {
+      return await tenantRequest<Visit>(gym.slug, '/attendance/redeem', options)
+    } catch (error) {
+      if (!(error instanceof TypeError) && !(error instanceof ApiError && error.status === 409)) throw error
+      try {
+        return await tenantRequest<Visit>(gym.slug, '/attendance/reconcile', options)
+      } catch {
+        throw error
+      }
+    }
+  },
   () => { setToken(''); done() })
   return <form className="client-form" onSubmit={event => { event.preventDefault(); save.mutate(token.trim()) }}>
     <div><label htmlFor="attendance-token">Código de ingreso</label><input id="attendance-token" autoComplete="off" spellCheck={false}

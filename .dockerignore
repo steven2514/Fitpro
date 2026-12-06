@@ -1,6 +1,10 @@
-target/
+target/*
+!target/fitpro-1.0.0.jar
 .git/
 .env
+.env.*
+frontend/
+docs/
 .vscode/
 .idea/
 *.zip

@@ -24,7 +24,8 @@ class GlobalAuthSecurity {
 
     @Bean
     @Order(1)
-    SecurityFilterChain globalApi(HttpSecurity http, GlobalSessions sessions, GlobalCredentials credentials)
+    SecurityFilterChain globalApi(HttpSecurity http, GlobalSessions sessions, GlobalCredentials credentials,
+                                  SensitiveRequestLimit limits)
             throws Exception {
         return http.securityMatcher("/api/v1/**")
             .securityContext(context -> context.securityContextRepository(sessions.contextRepository()))
@@ -41,11 +42,12 @@ class GlobalAuthSecurity {
                 .accessDeniedHandler((request, response, error) -> response.setStatus(403)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, BASE + "/csrf").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/health/live", "/api/v1/health/ready").permitAll()
                 .requestMatchers(HttpMethod.POST, BASE + "/login", BASE + "/password/forgot",
                     BASE + "/password/reset", BASE + "/invitations/accept").permitAll()
-                .requestMatchers(HttpMethod.GET, BASE + "/gyms", BASE + "/gym").authenticated()
+                .requestMatchers(HttpMethod.GET, BASE + "/gyms", BASE + "/gym", BASE + "/platform-mfa").authenticated()
                 .requestMatchers(HttpMethod.POST, BASE + "/logout", BASE + "/gym", BASE + "/invitations",
-                    BASE + "/legacy-links").authenticated()
+                    BASE + "/legacy-links", BASE + "/platform-mfa").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/trainers/me/dashboard").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/clients/me/dashboard").authenticated()
                 .requestMatchers("/api/v1/clients", "/api/v1/clients/*", "/api/v1/trainers", "/api/v1/trainers/*",
@@ -67,10 +69,35 @@ class GlobalAuthSecurity {
                     GlobalIdentityPrincipal principal = ActiveTenantResolver.currentPrincipal();
                     if (principal != null && !credentials.isCurrent(principal)) {
                         sessions.clearAuthentication(request, response);
+                        principal = null;
+                    }
+                    String path = request.getServletPath();
+                    if (path.isEmpty()) path = request.getRequestURI().substring(request.getContextPath().length());
+                    if ("POST".equals(request.getMethod())) {
+                        var limit = switch (path) {
+                            case BASE + "/platform-mfa" -> new Limit("mfa", 5);
+                            case BASE + "/login" -> new Limit("login", 120);
+                            case BASE + "/password/forgot" -> new Limit("forgot", 15);
+                            case BASE + "/password/reset" -> new Limit("reset", 25);
+                            case BASE + "/invitations/accept" -> new Limit("invitation-accept", 30);
+                            case BASE + "/invitations" -> new Limit("invitation-issue", 30);
+                            case "/api/v1/attendance/redeem", "/api/v1/attendance/reconcile" -> new Limit("attendance-redeem", 15);
+                            case "/api/v1/attendance/tokens" -> new Limit("attendance-issue", 60);
+                            case "/api/v1/payments" -> new Limit("payment", 60);
+                            default -> null;
+                        };
+                        if (limit != null && !limits.allow(limit.name(),
+                            principal == null ? "ip:" + request.getRemoteAddr() : "id:" + principal.identityId(), limit.maximum())) {
+                            response.setStatus(429);
+                            response.setHeader("Retry-After", "60");
+                            return;
+                        }
                     }
                     chain.doFilter(request, response);
                 }
             }, SecurityContextHolderFilter.class)
             .build();
     }
+
+    private record Limit(String name, int maximum) {}
 }

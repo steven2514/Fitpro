@@ -1,8 +1,8 @@
 
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { ApiError, platformRequest } from '../../api/http'
+import { ApiError, globalRequest, platformRequest } from '../../api/http'
 import { Pager, type Page } from '../../shared/profiles'
 import { ActionConfirm } from '../subscriptions/shared'
 
@@ -13,6 +13,7 @@ type Membership = { identityId: number; email: string; role: string; status: str
 type Audit = { id: number; actorId: number; gymId: number | null; identityId: number | null; action: string;
   before: string | null; after: string | null; createdUtc: string }
 type Dashboard = { registered: number; active: number; suspended: number; linkedUsers: number }
+type Mfa = { administrator: boolean; configured: boolean; verified: boolean }
 type Change = { path: `/${string}`; body: unknown; method: 'PUT' | 'POST'; label: string; description: string }
 
 const rootKey = ['platform'] as const
@@ -233,12 +234,45 @@ function AuditLog() {
 }
 
 export function PlatformLink() {
-  const access = useQuery({ queryKey: [...rootKey, 'menu'], gcTime: 0, retry: false,
-    queryFn: ({ signal }) => platformRequest<Dashboard>('/dashboard', { signal }) })
-  return access.isSuccess ? <Link className="secondary action-link" to="/app/plataforma">Administrar plataforma</Link> : null
+  const access = useMfaStatus()
+  return access.data?.administrator ? <Link className="secondary action-link" to="/app/plataforma">Administrar plataforma</Link> : null
+}
+
+function useMfaStatus() {
+  return useQuery({ queryKey: ['session', 'platform-mfa'], gcTime: 0, retry: false,
+    refetchInterval: 30_000,
+    queryFn: ({ signal }) => globalRequest<Mfa>('/auth/platform-mfa', { signal }) })
 }
 
 export function Platform() {
+  const access = useMfaStatus()
+  const client = useQueryClient()
+  const verify = useMutation({ gcTime: 0,
+    mutationFn: (code: string) => globalRequest<void>('/auth/platform-mfa', { method: 'POST', body: { code } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['session', 'platform-mfa'] }),
+  })
+  if (access.isPending) return <p role="status">Comprobando acceso…</p>
+  if (access.isError) return <ErrorState error={access.error} retry={() => void access.refetch()} />
+  if (!access.data.administrator) return <p role="alert" className="notice">Tu cuenta no tiene acceso a la administración global.</p>
+  if (!access.data.configured) return <p role="alert" className="notice">Tu cuenta necesita aprovisionar MFA antes de acceder.</p>
+  if (!access.data.verified) return <section className="class-panel">
+    <h1>Verifica tu acceso a plataforma</h1>
+    <form className="client-form" onSubmit={event => {
+      event.preventDefault()
+      verify.mutate(String(new FormData(event.currentTarget).get('code')).trim())
+    }}>
+      <div><label htmlFor="platform-otp">Código de tu autenticador</label>
+        <input id="platform-otp" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required /></div>
+      <button className="primary" disabled={verify.isPending}>Verificar acceso</button>
+    </form>
+    {verify.isError && <p role="alert" className="notice">{status(verify.error) === 429
+      ? 'Demasiados intentos. Espera un minuto.' : 'No pudimos verificar el código. Comprueba tu autenticador.'}</p>}
+    <Link to="/app/gimnasios">Mis gimnasios</Link>
+  </section>
+  return <PlatformDashboard revalidate={() => void access.refetch()} />
+}
+
+function PlatformDashboard({ revalidate }: { revalidate: () => void }) {
   const [view, setView] = useState('Gimnasios')
   const [draft, setDraft] = useState<Change>()
   const [saved, setSaved] = useState(false)
@@ -252,8 +286,12 @@ export function Platform() {
       setDraft(undefined); setSaved(true)
       await Promise.all([query.invalidateQueries({ queryKey: rootKey }), query.invalidateQueries({ queryKey: ['session'] })])
     },
-    onError: error => { if ([401, 403].includes(status(error) ?? 0)) void dashboard.refetch() },
+    onError: error => { if ([401, 403].includes(status(error) ?? 0)) revalidate() },
   })
+  const authorization = status(dashboard.error)
+  useEffect(() => {
+    if (authorization === 401 || authorization === 403) revalidate()
+  }, [authorization, revalidate])
   function confirm(entry: Change) { write.reset(); setSaved(false); setDraft(entry) }
   return <section className="platform">
     <header className="client-heading"><Link to="/app/gimnasios">Mis gimnasios</Link><h1>Administración de plataforma</h1></header>

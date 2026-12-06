@@ -120,6 +120,11 @@ class GymOperationsController {
         return operations.redeem(gym(request), body.token());
     }
 
+    @PostMapping("/attendance/reconcile")
+    Attendance reconcile(HttpServletRequest request, @Valid @RequestBody RedeemToken body) {
+        return operations.reconcile(gym(request), body.token());
+    }
+
     private String gym(HttpServletRequest request) {
         var slug = sessions.selectedGym(request);
         if (slug == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Selecciona un gimnasio primero");

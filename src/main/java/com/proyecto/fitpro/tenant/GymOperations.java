@@ -253,7 +253,7 @@ class GymOperations {
         subscriptions.lockClient(gym.id(),client,true);
         requireSubscription(gym.id(),client,LocalDate.now(gym.timeZone()));
         var args = scope(gym.id()).addValue("client",client).addValue("actor",actor());
-        jdbc.update("DELETE FROM gym_checkin_token WHERE tenant_id=:gym AND expires_at<UTC_TIMESTAMP(6) LIMIT 100",args);
+        jdbc.update("DELETE FROM gym_checkin_token WHERE tenant_id=:gym AND expires_at<UTC_TIMESTAMP(6)-INTERVAL 10 MINUTE LIMIT 100",args);
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -276,7 +276,22 @@ class GymOperations {
               AND consumed_at IS NULL AND expires_at>UTC_TIMESTAMP(6)
             """,scope(gym.id()).addValue("client",client).addValue("hash",hash(token)));
         if (changed != 1) throw conflict("El código no es válido, venció o ya se utilizó");
-        return register(gym,client,UUID.randomUUID());
+        var visit = register(gym,client,UUID.randomUUID());
+        jdbc.update("UPDATE gym_checkin_token SET visit_id=:visit WHERE token_hash=:hash AND tenant_id=:gym AND client_id=:client",
+            scope(gym.id()).addValue("client",client).addValue("hash",hash(token)).addValue("visit",visit.id()));
+        return visit;
+    }
+
+    public Attendance reconcile(String slug, String token) {
+        var gym = resolver.resolve(slug);
+        if (gym.role() != MEMBER) throw denied();
+        int client = subscriptions.ownClient(gym.id(),actor());
+        return jdbc.queryForList("""
+            SELECT visit_id FROM gym_checkin_token WHERE token_hash=:hash AND tenant_id=:gym AND client_id=:client
+                AND visit_id IS NOT NULL AND expires_at > UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE
+            """,scope(gym.id()).addValue("client",client).addValue("hash",hash(token)),Long.class)
+            .stream().findFirst().map(id -> visit(gym.id(),id)).filter(row -> row.status() != AttendanceStatus.VOIDED)
+            .orElseThrow(GymOperations::missing);
     }
 
     private void requireSubscription(long gym, int client, LocalDate today) {

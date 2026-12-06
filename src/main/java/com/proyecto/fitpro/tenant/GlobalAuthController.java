@@ -30,6 +30,7 @@ class GlobalAuthController {
     record LegacyLink(@NotNull AccountLinks.LegacySource source, @Positive int legacyId,
                       @NotBlank @Size(max = 72) String password) {}
     record CsrfResponse(String headerName, String token) {}
+    record MfaCode(@jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}") @NotBlank String code) {}
 
     private final GlobalSessions sessions;
     private final GlobalCredentials credentials;
@@ -38,10 +39,11 @@ class GlobalAuthController {
     private final AccountLinks links;
     private final GlobalPasswordRecovery recovery;
     private final IntentosLoginService attempts;
+    private final PlatformMfa mfa;
 
     GlobalAuthController(GlobalSessions sessions, GlobalCredentials credentials, ActiveTenantResolver resolver,
                          TenantInvitations invitations, AccountLinks links, GlobalPasswordRecovery recovery,
-                         IntentosLoginService attempts) {
+                         IntentosLoginService attempts, PlatformMfa mfa) {
         this.sessions = sessions;
         this.credentials = credentials;
         this.resolver = resolver;
@@ -49,11 +51,21 @@ class GlobalAuthController {
         this.links = links;
         this.recovery = recovery;
         this.attempts = attempts;
+        this.mfa = mfa;
     }
 
     @GetMapping("/csrf")
     CsrfResponse csrf(CsrfToken csrf) {
         return new CsrfResponse(csrf.getHeaderName(), csrf.getToken());
+    }
+
+    @GetMapping("/platform-mfa")
+    PlatformMfa.Status mfaStatus(HttpServletRequest request) { return mfa.status(request); }
+
+    @PostMapping("/platform-mfa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void verifyMfa(@Valid @RequestBody MfaCode body, HttpServletRequest request) {
+        mfa.verify(body.code(), request);
     }
 
     @PostMapping("/login")

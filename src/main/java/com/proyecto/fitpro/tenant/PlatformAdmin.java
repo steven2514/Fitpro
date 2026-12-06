@@ -42,8 +42,12 @@ class PlatformAdmin {
         new Membership(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4));
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final PlatformMfa mfa;
 
-    PlatformAdmin(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
+    PlatformAdmin(NamedParameterJdbcTemplate jdbc, PlatformMfa mfa) {
+        this.jdbc = jdbc;
+        this.mfa = mfa;
+    }
 
     private long authorize(boolean writing) {
         var principal = ActiveTenantResolver.requirePrincipal();
@@ -54,6 +58,7 @@ class PlatformAdmin {
             """ + (writing ? " FOR SHARE" : ""), params, Long.class).isEmpty()) {
             throw new AccessDeniedException("Acceso reservado a la administración de plataforma");
         }
+        mfa.requireVerified(principal);
         return principal.identityId();
     }
 

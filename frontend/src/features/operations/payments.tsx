@@ -47,7 +47,15 @@ function PaymentForm({ gym, client, done }: { gym: Gym; client: Choice; done: ()
     queryFn: ({ signal }) => listSubscriptions(gym.slug, { clienteId: client.id }, page, signal) })
   const balance = useQuery({ queryKey: [...key(gym, 'payments'), 'balance', contract], enabled: !!contract,
     queryFn: ({ signal }) => tenantRequest<{ outstanding: number }>(gym.slug, `/payments/subscriptions/${contract}/balance`, { signal }) })
-  const save = useOperation(gym, 'payments', (body: object) => tenantRequest<Payment>(gym.slug, '/payments', { method: 'POST', body }),
+  const save = useOperation(gym, 'payments', async (body: object) => {
+    const send = () => tenantRequest<Payment>(gym.slug, '/payments', { method: 'POST', body })
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error
+      return send()
+    }
+  },
     () => { request.clear(); done() })
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
