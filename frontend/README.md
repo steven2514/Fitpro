@@ -59,3 +59,9 @@ Los importes son valores contratados. La elegibilidad de clases toma el benefici
 Los gestores asignan la rutina al socio al crearla y pueden asignar un entrenador si el socio es un alumno autorizado. Cada entrenador trabaja con sus alumnos activos y con sus propias rutinas. Los socios sólo consultan las que les corresponden. Las fichas de socios y entrenadores muestran rutinas asignadas.
 
 El catálogo tiene ámbito de gimnasio y sólo los gestores lo modifican. Se pueden reutilizar sus descripciones e instrucciones al añadir ejercicios. El servidor copia los campos desde el catálogo del gimnasio activo. Las rutinas conservan esa copia al editar o eliminar la plantilla. V11 agrega grupo muscular, descripción y orden opcionales a los ejercicios existentes. Las filas sin orden conservan su secuencia por identificador.
+
+## Nutrición y progreso
+
+Nutrición trabaja con el plan individual del socio. Las comidas recomendadas incluyen calorías, macronutrientes y texto de recomendaciones y objetivos. Los propietarios y administradores seleccionan una ficha antes de consultar o modificar ese plan. El socio consulta sus propias recomendaciones y registra peso y estatura. El historial y los gráficos se construyen con las mediciones devueltas por la API.
+
+El socio concede y revoca acceso por correo, propósito y plazo. Los entrenadores abren el progreso compartido desde un alumno asignado, y el servidor verifica la relación y el consentimiento en cada lectura. La vista comprueba el acceso cada cinco segundos mientras está activa. La revocación en otra pestaña del mismo navegador también solicita una comprobación inmediata. Los datos físicos quedan fuera de los listados operativos y reportes.

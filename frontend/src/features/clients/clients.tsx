@@ -82,6 +82,7 @@ function ClientDetail({ gym, profile }: { gym: Gym; profile: Client }) {
     <Heading gym={gym} title={`${profile.nombre} ${profile.apellido}`}>
       <div className="client-actions">
         <Link className="secondary action-link" to="editar">Editar perfil</Link>
+        <Link className="secondary action-link" to={`/app/g/${encodeURIComponent(gym.slug)}/progreso/compartido/${profile.id}`}>Consultar progreso con consentimiento</Link>
         <button className="secondary danger-action" onClick={() => setConfirm(true)}>Eliminar perfil</button>
       </div>
     </Heading>
