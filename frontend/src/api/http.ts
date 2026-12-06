@@ -73,6 +73,9 @@ type TenantPath =
   | `/plans?${string}`
   | `/workouts?${string}`
   | `/nutrition?${string}`
+  | `/${'payments' | 'attendance'}?${string}`
+  | `/${'payments' | 'attendance'}/${string}`
+  | '/payments' | '/attendance'
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}`
   | `/${'clients' | 'trainers' | 'classes' | 'plans' | 'subscriptions' | 'workouts' | 'nutrition' | 'progress' | 'reports'}/${string}`
 
@@ -90,8 +93,12 @@ export function tenantRequest<T>(tenant: string, path: TenantPath, options: Requ
 }
 
 export async function tenantCsv(tenant: string, path: `/reports/export?${string}`, signal: AbortSignal) {
+  return tenantFile(tenant, path, 'text/csv', signal)
+}
+
+export async function tenantFile(tenant: string, path: TenantPath, format: 'text/csv' | 'text/plain', signal: AbortSignal) {
   if (!tenant.trim()) throw new Error('Se requiere un gimnasio confirmado')
-  const response = await fetchResponse(path, { signal, headers: { Accept: 'text/csv', 'X-Fortiva-Tenant': tenant } })
-  if (!response.headers.get('content-type')?.startsWith('text/csv')) throw new Error('El reporte no está en formato CSV')
+  const response = await fetchResponse(path, { signal, headers: { Accept: format, 'X-Fortiva-Tenant': tenant } })
+  if (!response.headers.get('content-type')?.startsWith(format)) throw new Error('Formato de archivo inesperado')
   return response.blob()
 }

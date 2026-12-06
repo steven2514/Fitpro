@@ -426,6 +426,101 @@ class TenantReportsAutomationIT {
     }
 
     @Test
+    void pagosParcialesSonIdempotentesYAisladosInclusoConSolicitudesConcurrentes() throws Exception {
+        String path = "/api/v1/payments";
+        var member = identity(north, MEMBER);
+        int own = client(northStaff, member);
+        int subscription = contract(northStaff, own, plan(northStaff, "Pago parcial", 100));
+        MockHttpSession staffA = login(identity(north, GYM_ADMIN), north);
+        MockHttpSession staffB = login(identity(north, GYM_OWNER), north);
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        Map<String, Object> payment = Map.of("subscriptionId", subscription, "method", "CASH",
+            "amount", "65.15", "receivedOn", today, "requestKey", UUID.randomUUID());
+        var first = write(post(path), staffA, payment).andExpect(status().isOk()).andReturn();
+        long paymentId = json.readTree(first.getResponse().getContentAsString()).path("id").asLong();
+        write(post(path), staffA, payment).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(paymentId));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var a = executor.submit(() -> {
+                start.await();
+                return write(post(path), staffA, Map.of("subscriptionId", subscription, "method", "TRANSFER",
+                    "amount", "34.85", "receivedOn", today, "requestKey", UUID.randomUUID())).andReturn().getResponse().getStatus();
+            });
+            var b = executor.submit(() -> {
+                start.await();
+                return write(post(path), staffB, Map.of("subscriptionId", subscription, "method", "CARD",
+                    "amount", "34.85", "receivedOn", today, "requestKey", UUID.randomUUID())).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        }
+        mvc.perform(get(path + "/subscriptions/" + subscription + "/balance").session(login(member, north)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.outstanding").value(0));
+        mvc.perform(get(path + "/" + paymentId + "/receipt").session(southStaff)).andExpect(status().isNotFound());
+        var other = identity(north, MEMBER);
+        int otherClient = client(northStaff, other);
+        mvc.perform(get(path).session(login(other, north)).param("clientId", String.valueOf(own)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        assertThat(otherClient).isNotEqualTo(own);
+        write(post(path + "/" + paymentId + "/void"), northStaff, Map.of("reason", "Registro errado"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOIDED"));
+        mvc.perform(get(path + "/summary").session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.received").value(34.85)).andExpect(jsonPath("$.outstanding").value(65.15));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM gym_payment WHERE id=? AND voided_by IS NOT NULL",
+            Long.class, paymentId)).isEqualTo(1);
+    }
+
+    @Test
+    void asistenciaValidaSuscripcionEvitaDuplicadosYConsumeQrUnaVez() throws Exception {
+        String path = "/api/v1/attendance";
+        var member = identity(north, MEMBER);
+        int own = client(northStaff, member);
+        var memberSession = login(member, north);
+        Map<String,Object> input = Map.of("clientId", own, "requestKey", UUID.randomUUID());
+        write(post(path + "/check-ins"), northStaff, input).andExpect(status().isConflict());
+        contract(northStaff, own, plan(northStaff, "Ingreso", 100));
+        MockHttpSession staffB = login(identity(north, GYM_ADMIN), north);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var a = executor.submit(() -> {
+                start.await();
+                return write(post(path + "/check-ins"), northStaff, input).andReturn().getResponse().getStatus();
+            });
+            var b = executor.submit(() -> {
+                start.await();
+                return write(post(path + "/check-ins"), staffB, Map.of("clientId", own, "requestKey", UUID.randomUUID()))
+                    .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        }
+        var list = mvc.perform(get(path).session(memberSession)).andExpect(jsonPath("$.total").value(1)).andReturn();
+        long visit = json.readTree(list.getResponse().getContentAsString()).path("items").get(0).path("id").asLong();
+        write(post(path + "/" + visit + "/checkout"), northStaff, Map.of())
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        var issued = write(post(path + "/tokens"), northStaff, Map.of("clientId", own)).andExpect(status().isOk()).andReturn();
+        String token = json.readTree(issued.getResponse().getContentAsString()).path("token").asText();
+        var other = identity(north, MEMBER);
+        client(northStaff, other);
+        write(post(path + "/redeem"), login(other, north), Map.of("token", token)).andExpect(status().isConflict());
+        write(post(path + "/redeem"), memberSession, Map.of("token", token)).andExpect(status().isOk());
+        write(post(path + "/redeem"), memberSession, Map.of("token", token)).andExpect(status().isConflict());
+        String platform = "/api/v1/platform/dashboard";
+        var admin = identity(north, TRAINER);
+        jdbc.update("UPDATE global_identity SET platform_role='SUPER_ADMIN' WHERE id=?", admin.getId());
+        var globalSession = login(admin, north);
+        mvc.perform(get(platform).session(globalSession)).andExpect(status().isOk());
+        mvc.perform(get(path).session(globalSession)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/payments").session(globalSession)).andExpect(status().isForbidden());
+        write(post(path + "/" + visit + "/void"), northStaff, Map.of("reason", "Corrección de prueba"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VOIDED"));
+        mvc.perform(get(path + "/summary").session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.daily").value(1));
+        mvc.perform(get(path).session(southStaff).param("clientId", String.valueOf(own)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
     void muestraSoloLasSuscripcionesVigentesDelSocioSolicitado() throws Exception {
         int northClient = client(northStaff, identity(north, MEMBER));
         int plan = plan(northStaff, "Plan filtro", 3000);

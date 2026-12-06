@@ -161,6 +161,10 @@ form > input { margin-bottom: 1.2rem; }
 .platform-picker { min-width: 0; }
 .platform-picker input { flex: 1 1 12rem; }
 .platform-picker select { max-width: 100%; }
+.operations-list > li { flex-wrap: wrap; gap: .75rem; }
+.operations-list > li > div { min-width: 0; overflow-wrap: anywhere; }
+.qr-code img { display: block; max-width: 100%; height: auto; }
+.qr-code input { display: block; margin-bottom: .75rem; }
 .member-text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 800; }
 #ejercicios { scroll-margin-top: 1rem; }
 @media (max-width: 44rem) {
