@@ -31,7 +31,7 @@ class TenantClasses {
     public ResultPage<Scheduled> list(String slug, String query, DayOfWeek day, boolean available, int page, int size) {
         var gym = resolver.resolve(slug);
         validatePage(page, size);
-        String search = query.strip();
+        String search = query == null ? "" : query.strip();
         if (search.length() > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda no válida");
         }
