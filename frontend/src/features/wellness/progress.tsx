@@ -112,6 +112,7 @@ function Measurements({ gym, client }: { gym: Gym; client?: number }) {
   const data = list.data?.data
   const error = list.data?.error ?? list.error
   return <section>
+    {shared && gym.role === 'TRAINER' && <Link to={`/app/g/${encodeURIComponent(gym.slug)}/alumnos`}>Mis alumnos</Link>}
     <div className="client-title"><h1>{shared ? 'Progreso compartido' : 'Mi progreso'}</h1>
       {!shared && <div className="client-actions">
         <Link className="secondary action-link" to={`${localRoot(gym)}/consentimiento`}>Gestionar consentimiento</Link>

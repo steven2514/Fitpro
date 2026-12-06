@@ -75,3 +75,11 @@ La ruta del gimnasio termina en `/reportes` y requiere una membresía activa `GY
 - El CSV ofrece resumen, altas, planes, clases y suscripciones. Los reportes paginados exportan la página visible o la primera página de hasta 100 filas cuando se elige otro reporte en el selector.
 - `GET /api/v1/reports/subscriptions` devuelve los estados al corte y una página de importes por plan para el periodo. `GET /api/v1/reports/classes` admite `orden=POPULARITY|OCCUPANCY`.
 - `GET /api/v1/reports/notices` admite filtro por `estado` y paginación. `SENT` significa aceptación por el servidor SMTP. La aplicación no reenvía automáticamente entregas inciertas. Para revisar `SENDING` y `UNCONFIRMED`, consulta [el procedimiento de conciliación](../docs/tenant-isolation-audit.md).
+
+## Panel del entrenador
+
+La portada del gimnasio muestra un panel exclusivo de `TRAINER`, con acceso a la ficha propia, clases, alumnos y rutinas. `GET /api/v1/trainers/me/dashboard` resuelve el perfil desde la sesión y el gimnasio confirmado. Devuelve totales y hasta cuatro próximas ocurrencias del horario recurrente, calculadas con la fecha y hora del gimnasio.
+
+- Los alumnos se cuentan una sola vez y requieren membresía e identidad activas. Las inscripciones se cuentan por clase, por lo que una misma persona puede figurar en varias. Las rutinas se cuentan únicamente si están asignadas al entrenador y siguen siendo visibles según las reglas del módulo.
+- `/alumnos` usa la lista autorizada y paginada del perfil propio. La gestión de rutinas remite a sus flujos existentes. El progreso se consulta en una vista aparte que exige consentimiento vigente, revalida el acceso y descarta el historial al salir.
+- Los informes administrativos, las suscripciones y los planes permanecen restringidos. El cambio de gimnasio descarta las consultas privadas del contexto anterior.

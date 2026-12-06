@@ -7,6 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.time.temporal.TemporalAdjusters;
 
 import static com.proyecto.fitpro.tenant.OperationalProfileDtos.*;
 import static com.proyecto.fitpro.tenant.TenantMembership.Role.*;
@@ -46,11 +48,33 @@ class OperationalProfiles {
 
     public TrainerProfile ownTrainer(String slug) {
         var gym = resolver.resolve(slug);
+        long identity = ActiveTenantResolver.requirePrincipal().identityId();
+        return store.trainer(gym.id(), ownTrainerId(gym, identity), identity);
+    }
+
+    public TrainerDashboard trainerDashboard(String slug) {
+        var gym = resolver.resolve(slug);
+        long identity = ActiveTenantResolver.requirePrincipal().identityId();
+        int trainer = ownTrainerId(gym, identity);
+        var now = ZonedDateTime.now(gym.timeZone());
+        var today = now.toLocalDate();
+        var time = now.toLocalTime();
+        var totals = classes.assignedTotals(gym.id(), trainer);
+        var next = classes.nextAssigned(gym.id(), trainer, today.getDayOfWeek(), time).stream()
+            .map(entry -> {
+                var date = today.with(TemporalAdjusters.nextOrSame(entry.diaSemana()));
+                return new UpcomingClass(date.equals(today) && entry.hora().isBefore(time) ? date.plusWeeks(1) : date,
+                    entry);
+            }).toList();
+        return new TrainerDashboard(today, workouts.studentCount(gym.id(), trainer), totals.classes(),
+            totals.enrollments(), workouts.trainerWorkoutCount(gym.id(), trainer), next);
+    }
+
+    private int ownTrainerId(ActiveTenantResolver.ActiveTenant gym, long identity) {
         if (gym.role() != TRAINER) {
             throw new AccessDeniedException("Acceso no autorizado a perfiles");
         }
-        long identity = ActiveTenantResolver.requirePrincipal().identityId();
-        return store.trainer(gym.id(), workouts.ownTrainer(gym.id(), identity), identity);
+        return workouts.ownTrainer(gym.id(), identity);
     }
 
     public TrainerProfile trainer(String slug, int id) {

@@ -81,6 +81,17 @@ class WorkoutStore {
             scope(tenant).addValue("trainer", trainer), page, size);
     }
 
+    long studentCount(long tenant, int trainer) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(DISTINCT p.idCliente) " + STUDENTS,
+            scope(tenant).addValue("trainer", trainer), Long.class));
+    }
+
+    long trainerWorkoutCount(long tenant, int trainer) {
+        var viewer = new Viewer(null, trainer);
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) " + visibleWorkouts(viewer),
+            workoutViewer(tenant, viewer), Long.class));
+    }
+
     ResultPage<Workout> workouts(long tenant, Viewer viewer, Integer clientFilter, Integer trainerFilter, String query, String level, int page, int size) {
         var params = workoutViewer(tenant, viewer).addValue("filter", clientFilter, Types.INTEGER)
             .addValue("trainerFilter", trainerFilter, Types.INTEGER);

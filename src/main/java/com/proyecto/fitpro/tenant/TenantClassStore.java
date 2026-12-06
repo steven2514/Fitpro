@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.sql.Types;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Objects;
 
 import static com.proyecto.fitpro.tenant.ClassDtos.*;
@@ -19,6 +20,11 @@ import static com.proyecto.fitpro.tenant.OperationalProfileDtos.ResultPage;
 @Repository
 class TenantClassStore {
 
+    record AssignedTotals(long classes, long enrollments) {}
+
+    private static final String WEEKDAY =
+        "FIELD(c.dia_semana,'MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY')";
+    private static final String ASSIGNMENT = " AND c.Entrenador_idEntrenador = :trainerId ";
     private static final String OCCUPIED = """
         (SELECT COUNT(*) FROM cliente_has_clase n WHERE n.tenant_id = c.tenant_id AND n.Clase_idClase = c.idClase)
         """.strip();
@@ -67,7 +73,21 @@ class TenantClassStore {
 
     ResultPage<Scheduled> assigned(long tenant, int trainerId, int page, int size) {
         var params = viewer(tenant, null).addValue("trainerId", trainerId);
-        return page(CLASSES + " AND c.Entrenador_idEntrenador = :trainerId ", FIELDS, ORDER, params, page, size, SCHEDULE);
+        return page(CLASSES + ASSIGNMENT, FIELDS, ORDER, params, page, size, SCHEDULE);
+    }
+
+    AssignedTotals assignedTotals(long tenant, int trainerId) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*), COALESCE(SUM(" + OCCUPIED + "),0) "
+            + CLASSES + ASSIGNMENT, viewer(tenant, null).addValue("trainerId", trainerId),
+            (rs, row) -> new AssignedTotals(rs.getLong(1), rs.getLong(2))));
+    }
+
+    List<Scheduled> nextAssigned(long tenant, int trainerId, DayOfWeek today, LocalTime time) {
+        String order = " ORDER BY CASE WHEN " + WEEKDAY + " < :day OR (" + WEEKDAY
+            + " = :day AND c.hora < :time) THEN 1 ELSE 0 END, " + WEEKDAY + ", c.hora, c.idClase LIMIT 4";
+        var params = viewer(tenant, null).addValue("trainerId", trainerId).addValue("day", today.getValue())
+            .addValue("time", time);
+        return jdbc.query(FIELDS + CLASSES + ASSIGNMENT + order, params, SCHEDULE);
     }
 
     Scheduled detail(long tenant, int id, Long trainer) {

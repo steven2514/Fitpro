@@ -25,6 +25,21 @@ function ScheduleItem({ entry, gym, showDay }: { entry: Scheduled; gym: Gym; sho
   </li>
 }
 
+export function WeeklySchedule({ gym, entries, day, hideEmpty = false }: {
+  gym: Gym; entries: Scheduled[]; day?: ClassFilter['day']; hideEmpty?: boolean
+}) {
+  return <div className="weekly-classes" aria-label="Horario semanal">
+    {days.filter(([code]) => !day || day === code).map(([code, label]) => {
+      const items = entries.filter(row => row.diaSemana === code)
+      if (hideEmpty && !items.length) return null
+      return <section key={code} aria-label={label} className="calendar-day"><h2>{label}</h2>
+        {items.length ? <ul>{items.map(entry => <ScheduleItem key={entry.id} entry={entry} gym={gym} />)}</ul>
+          : <p className="empty-state">Sin clases en esta página.</p>}
+      </section>
+    })}
+  </div>
+}
+
 export function Schedule({ gym }: { gym: Gym }) {
   const location = useLocation()
   const [calendar, setCalendar] = useState(true)
@@ -69,15 +84,8 @@ export function Schedule({ gym }: { gym: Gym }) {
     {schedule.isSuccess && <>
       <p className="client-count">{schedule.data.total} {schedule.data.total === 1 ? 'clase' : 'clases'} · {gym.timeZone}</p>
       {schedule.data.items.length === 0 ? <p className="empty-state">No hay clases en esta página.</p> : calendar ?
-        <div className="weekly-classes" aria-label="Horario semanal">
-          {days.filter(([day]) => !filter.day || day === filter.day).map(([day, label]) => {
-            const items = schedule.data.items.filter(row => row.diaSemana === day)
-            return <section key={day} aria-label={label} className="calendar-day"><h2>{label}</h2>
-              {items.length ? <ul>{items.map(entry => <ScheduleItem key={entry.id} entry={entry} gym={gym} />)}</ul>
-                : <p className="empty-state">Sin clases en esta página.</p>}
-            </section>
-          })}
-        </div> : <ul className="class-schedule-list" aria-label="Listado de clases">
+        <WeeklySchedule gym={gym} entries={schedule.data.items} day={filter.day} />
+        : <ul className="class-schedule-list" aria-label="Listado de clases">
           {schedule.data.items.map(entry => <ScheduleItem key={entry.id} entry={entry} gym={gym} showDay />)}
         </ul>}
       <Pager {...schedule.data} change={page => setFilter(current => ({ ...current, page }))} />

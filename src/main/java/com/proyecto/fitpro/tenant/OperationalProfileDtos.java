@@ -39,6 +39,11 @@ final class OperationalProfileDtos {
 
     record StudentSummary(int id, String nombre, String apellido) {}
 
+    record UpcomingClass(LocalDate fecha, ClassDtos.Scheduled clase) {}
+
+    record TrainerDashboard(LocalDate fechaLocal, long alumnos, long clases, long inscripciones,
+                            long rutinas, List<UpcomingClass> proximas) {}
+
     record ClientProfile(int id, long identityId, String email, String nombre, String apellido,
                          String documento, String telefono, String direccion, LocalDate fechaRegistro,
                          TenantMembership.Status estadoMembresia) {}

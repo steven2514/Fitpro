@@ -1,11 +1,20 @@
 import { tenantRequest } from '../../api/http'
 import type { Membership, Page } from '../../shared/profiles'
+import type { Scheduled } from '../classes/api'
 
 export interface TrainerFields { nombre: string; especialidad: string | null; horario: string | null; telefono: string | null }
 export interface Trainer extends TrainerFields { id: number; email: string; estadoMembresia: Membership }
 type TrainerSummary = Pick<Trainer, 'id' | 'nombre' | 'especialidad' | 'estadoMembresia'>
 export interface AssignedClass { id: number; nombre: string; diaSemana: string; hora: string; inscritos: number; capacidad: number }
 export interface Student { id: number; nombre: string; apellido: string }
+export interface TrainerDashboardData {
+  fechaLocal: string
+  alumnos: number
+  clases: number
+  inscripciones: number
+  rutinas: number
+  proximas: { fecha: string; clase: Scheduled }[]
+}
 
 export const trainerKeys = {
   all: (gym: string) => ['gym', gym, 'trainers'] as const,
@@ -20,6 +29,10 @@ export function listTrainers(gym: string, q: string, status: Membership | '', pa
 
 export function getTrainer(gym: string, id: number | 'me', signal: AbortSignal) {
   return tenantRequest<Trainer>(gym, `/trainers/${id}`, { signal })
+}
+
+export function getTrainerDashboard(gym: string, signal: AbortSignal) {
+  return tenantRequest<TrainerDashboardData>(gym, '/trainers/me/dashboard', { signal })
 }
 
 export function getClasses(gym: string, id: number, page: number, signal: AbortSignal) {
