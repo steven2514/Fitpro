@@ -57,9 +57,12 @@ it('rechecks the active gym and hides the scoped view on a context conflict', as
 it('does not render cached management metrics for a member', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   const member = { id: 1, slug: 'norte', role: 'MEMBER', timeZone: 'America/Bogota' }
-  const fetchMock = vi.fn<typeof fetch>(async path => Response.json(
-    path === '/api/v1/auth/gyms' ? [member] : member,
-  ))
+  const fetchMock = vi.fn<typeof fetch>(async path => {
+    if (path === '/api/v1/auth/gyms') return Response.json([member])
+    if (path === '/api/v1/auth/gym') return Response.json(member)
+    if (path === '/api/v1/clients/me/dashboard') return Response.json({ nombre: 'Ada', suscripcion: null, proximas: [] })
+    return Response.json({ items: [], page: 0, size: 10, total: 0 })
+  })
   vi.stubGlobal('fetch', fetchMock)
   const client = new QueryClient()
   client.setQueryData(['gym', 'norte', 'dashboard'], {
@@ -69,7 +72,7 @@ it('does not render cached management metrics for a member', async () => {
     <MemoryRouter initialEntries={['/app/g/norte']}><App /></MemoryRouter>
   </QueryClientProvider>)
 
-  expect(await screen.findByRole('heading', { name: 'norte' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Hola, Ada' })).toBeTruthy()
   expect(screen.queryByText('Socios activos')).toBeNull()
   expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain('/api/v1/reports/dashboard')
 })

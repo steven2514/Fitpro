@@ -44,6 +44,14 @@ final class OperationalProfileDtos {
     record TrainerDashboard(LocalDate fechaLocal, long alumnos, long clases, long inscripciones,
                             long rutinas, List<UpcomingClass> proximas) {}
 
+    record MemberProfile(String nombre, String apellido, String email, String telefono, LocalDate fechaRegistro,
+                         TenantMembership.Status estadoMembresia) {}
+
+    record MemberSubscription(int id, String plan, String beneficios, boolean incluyeClases, LocalDate fechaFin,
+                              long diasRestantes, boolean proximaAVencer) {}
+
+    record MemberDashboard(String nombre, MemberSubscription suscripcion, List<UpcomingClass> proximas) {}
+
     record ClientProfile(int id, long identityId, String email, String nombre, String apellido,
                          String documento, String telefono, String direccion, LocalDate fechaRegistro,
                          TenantMembership.Status estadoMembresia) {}

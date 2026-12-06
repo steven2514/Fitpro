@@ -91,6 +91,12 @@ class OperationalProfileStore {
             .stream().findFirst().orElseThrow(OperationalProfileStore::notFound);
     }
 
+    ClientProfile ownClient(long tenant, long identity) {
+        return jdbc.query(CLIENT_FIELDS + CLIENT + " AND p.global_identity_id = :identity",
+            new MapSqlParameterSource("tenant", tenant).addValue("identity", identity), CLIENT_ROW)
+            .stream().findFirst().orElseThrow(OperationalProfileStore::notFound);
+    }
+
     TrainerProfile trainer(long tenant, int id, Long viewer) {
         return jdbc.query(TRAINER_FIELDS + TRAINER + " AND p.idEntrenador = :id" + VIEWER, view(tenant, id, viewer), TRAINER_ROW)
             .stream().findFirst().orElseThrow(OperationalProfileStore::notFound);

@@ -83,11 +83,23 @@ class TenantClassStore {
     }
 
     List<Scheduled> nextAssigned(long tenant, int trainerId, DayOfWeek today, LocalTime time) {
+        return nextClasses(ASSIGNMENT, viewer(tenant, null).addValue("trainerId", trainerId), today, time);
+    }
+
+    List<Scheduled> nextEnrolled(long tenant, int clientId, DayOfWeek today, LocalTime time) {
+        return nextClasses("""
+            AND EXISTS (
+                SELECT 1 FROM cliente_has_clase n
+                WHERE n.tenant_id = c.tenant_id AND n.Clase_idClase = c.idClase AND n.Cliente_idCliente = :clientId
+            )
+            """, viewer(tenant, null).addValue("clientId", clientId), today, time);
+    }
+
+    private List<Scheduled> nextClasses(String condition, MapSqlParameterSource params, DayOfWeek today, LocalTime time) {
         String order = " ORDER BY CASE WHEN " + WEEKDAY + " < :day OR (" + WEEKDAY
             + " = :day AND c.hora < :time) THEN 1 ELSE 0 END, " + WEEKDAY + ", c.hora, c.idClase LIMIT 4";
-        var params = viewer(tenant, null).addValue("trainerId", trainerId).addValue("day", today.getValue())
-            .addValue("time", time);
-        return jdbc.query(FIELDS + CLASSES + ASSIGNMENT + order, params, SCHEDULE);
+        return jdbc.query(FIELDS + CLASSES + condition + order, params.addValue("day", today.getValue())
+            .addValue("time", time), SCHEDULE);
     }
 
     Scheduled detail(long tenant, int id, Long trainer) {

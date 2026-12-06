@@ -138,6 +138,30 @@ form > input { margin-bottom: 1.2rem; }
 .trainer-actions > :is(a, button) { min-height: 44px; box-sizing: border-box; }
 .trainer-home > section { margin-block: 1.25rem; }
 .trainer-students { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.member-home { display: grid; gap: 1rem; }
+.member-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem;
+  padding: clamp(1rem, 3vw, 2rem); border-radius: 1rem; background: var(--brand-ink); color: var(--brand-white); }
+.member-hero h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.member-profile-link, .member-shortcuts a { display: flex; align-items: center; gap: .5rem; min-height: 44px;
+  border: 1px solid var(--outline); border-radius: .75rem; padding: .65rem .8rem; text-decoration: none; font-weight: 800; }
+.member-profile-link { color: var(--brand-lime); }
+.member-profile-link:focus-visible { outline-color: var(--brand-lime); }
+.member-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
+.member-shortcuts a { background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.member-shortcuts a svg { flex-shrink: 0; color: var(--accent); }
+.member-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .85rem; }
+.member-grid-featured { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.member-grid .class-panel { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.member-grid .class-panel > h2 { margin-top: 0; }
+.member-plan { border-left: .25rem solid var(--accent); }
+.member-plan-name { font-size: 1.4rem; font-weight: 800; margin-block: .65rem; }
+.member-expiry { border-left: .2rem solid var(--accent); padding-inline-start: .7rem; font-weight: 750; }
+.member-text-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 800; }
+#ejercicios { scroll-margin-top: 1rem; }
+@media (max-width: 44rem) {
+  .member-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .member-grid-featured { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 32rem) {
   .trainer-actions > :is(a, button) { width: 100%; justify-content: center; text-align: center; }
   .trainer-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

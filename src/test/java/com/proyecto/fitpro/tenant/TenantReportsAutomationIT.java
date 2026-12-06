@@ -331,6 +331,59 @@ class TenantReportsAutomationIT {
     }
 
     @Test
+    void memberHomeShowsOnlyPersonalSubscriptionProfileAndEnrollments() throws Exception {
+        var member = identity(north, MEMBER);
+        int own = client(northStaff, member);
+        var other = identity(north, MEMBER);
+        int otherClient = client(northStaff, other);
+        int externalClient = client(southStaff, identity(south, MEMBER));
+        int planId = created(write(post("/api/v1/plans"), northStaff, Map.of(
+            "nombre", "Plan propio", "beneficios", "Sesiones guiadas", "incluyeClases", true,
+            "precioContrato", 49900, "duracionDias", 30)));
+        int ownSubscription = contract(northStaff, own, planId);
+        contract(northStaff, otherClient, plan(northStaff, "Plan privado de otro socio", 1900));
+        contract(southStaff, externalClient, plan(southStaff, "Plan de otro gimnasio", 2900));
+        int ownClass = clazz(northStaff, "Circuito propio", 7);
+        int otherClass = clazz(northStaff, "Circuito ajeno", 7);
+        int externalClass = clazz(southStaff, "Circuito de otro gimnasio", 7);
+        write(post("/api/v1/classes/" + ownClass + "/enrollments"), northStaff, Map.of("clienteId", own))
+            .andExpect(status().isCreated());
+        write(post("/api/v1/classes/" + otherClass + "/enrollments"), northStaff, Map.of("clienteId", otherClient))
+            .andExpect(status().isCreated());
+        write(post("/api/v1/classes/" + externalClass + "/enrollments"), southStaff, Map.of("clienteId", externalClient))
+            .andExpect(status().isCreated());
+        LocalDate today = LocalDate.now(ZoneId.of(north.getTimeZone()));
+        jdbc.update("UPDATE suscripcion SET fecha_fin = ? WHERE idSuscripcion = ?", today.plusDays(2), ownSubscription);
+        write(post("/api/v1/plans/" + planId + "/deactivate"), northStaff, Map.of()).andExpect(status().isOk());
+
+        var session = login(member, north);
+        String dashboard = "/api/v1/clients/me/dashboard";
+        mvc.perform(get(dashboard).session(session).param("clienteId", String.valueOf(otherClient)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.nombre").value("Cliente"))
+            .andExpect(jsonPath("$.suscripcion.plan").value("Plan propio"))
+            .andExpect(jsonPath("$.suscripcion.beneficios").value("Sesiones guiadas"))
+            .andExpect(jsonPath("$.suscripcion.id").value(ownSubscription))
+            .andExpect(jsonPath("$.suscripcion.diasRestantes").value(2))
+            .andExpect(jsonPath("$.suscripcion.proximaAVencer").value(true))
+            .andExpect(jsonPath("$.proximas.length()").value(1))
+            .andExpect(jsonPath("$.proximas[0].clase.id").value(ownClass))
+            .andExpect(content().string(not(containsString("ajeno"))))
+            .andExpect(content().string(not(containsString("otro gimnasio"))))
+            .andExpect(content().string(not(containsString(member.getEmail()))));
+        mvc.perform(get("/api/v1/clients/me").session(session))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(member.getEmail()))
+            .andExpect(jsonPath("$.documento").doesNotExist()).andExpect(jsonPath("$.identityId").doesNotExist());
+        mvc.perform(get("/api/v1/clients/" + otherClient).session(session)).andExpect(status().isNotFound());
+        mvc.perform(get(dashboard).session(session).header("X-Fortiva-Tenant", south.getSlug()))
+            .andExpect(status().isConflict());
+        mvc.perform(get(dashboard).session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(dashboard).session(login(identity(north, TRAINER), north))).andExpect(status().isForbidden());
+        jdbc.update("UPDATE suscripcion SET estado = 'CANCELADA' WHERE idSuscripcion = ?", ownSubscription);
+        mvc.perform(get(dashboard).session(session)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.suscripcion").doesNotExist()).andExpect(jsonPath("$.proximas.length()").value(1));
+    }
+
+    @Test
     void muestraSoloLasSuscripcionesVigentesDelSocioSolicitado() throws Exception {
         int northClient = client(northStaff, identity(north, MEMBER));
         int plan = plan(northStaff, "Plan filtro", 3000);
