@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MySqlMigrationsIT {
 
     @Container
-    private final MySQLContainer mysql = new MySQLContainer("mysql:8.4")
+    private final MySQLContainer mysql = new MySQLContainer(MySqlTestImage.name())
         .withDatabaseName("fitpro_db")
         .withUsername("fitpro_test")
         .withUrlParam("sslMode", "DISABLED")

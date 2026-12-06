@@ -19,7 +19,9 @@ docker compose -p "$project" exec -T db sh -ec '
 ' > "$temp/backup.sql"
 test -s "$temp/backup.sql"
 printf 'MYSQL_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$temp/mysql.env"
-docker run -d --name "$instance" --network none --tmpfs /var/lib/mysql --env-file "$temp/mysql.env" mysql:8.4 >/dev/null
+source_container=$(docker compose -p "$project" ps -q db)
+source_image=$(docker inspect --format '{{.Image}}' "$source_container")
+docker run -d --name "$instance" --network none --tmpfs /var/lib/mysql --env-file "$temp/mysql.env" "$source_image" >/dev/null
 for attempt in $(seq 1 60); do
   if docker exec "$instance" sh -ec 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -e "SELECT 1"' >/dev/null 2>&1; then
     if docker exec "$instance" sh -ec 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -e "SELECT @@skip_networking"' | grep -qx 0; then break; fi

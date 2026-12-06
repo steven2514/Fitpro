@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,7 +33,11 @@ jobs:
             .mvn/wrapper/maven-wrapper.properties
           overwrite-settings: false
 
+      - name: Build the pinned MySQL test image
+        run: docker build --tag ritunex-mysql:8.4.13.1-gosu1.20 database
       - name: Verify
+        env:
+          RITUNEX_TEST_MYSQL_IMAGE: ritunex-mysql:8.4.13.1-gosu1.20
         run: bash ./mvnw --batch-mode --no-transfer-progress -Pmysql-it verify
       - name: Save verified application artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -98,6 +104,7 @@ jobs:
       - name: Exercise the disposable stack
         env:
           RITUNEX_BACKEND_TARGET: from-jar
+          RITUNEX_COMPARE_MYSQL: "true"
         run: |
           command -v htpasswd >/dev/null || (sudo apt-get update && sudo apt-get install -y apache2-utils)
           export DB_PASSWORD=$(openssl rand -hex 24)
@@ -118,3 +125,23 @@ jobs:
           path: ${{ runner.temp }}/ritunex-release-audit/*.json
           if-no-files-found: warn
           retention-days: 7
+
+  release-security:
+    name: Release security gate
+    needs: [verify, frontend, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the exception register
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test the release policy
+        run: python3 -B scripts/test-image-security.py
+      - name: Download unfiltered image reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: image-vulnerability-reports
+          path: ${{ runner.temp }}/ritunex-release-audit
+      - name: Evaluate release candidates
+        run: python3 scripts/check-image-security.py "$RUNNER_TEMP/ritunex-release-audit" security/image-exceptions.json
