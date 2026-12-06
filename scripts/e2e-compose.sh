@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-project=ritunex-e2e
-docker compose -p "$project" up -d --build
+project=ritunex-e2e-$$
 trap 'docker compose -p "$project" down --volumes' EXIT
+docker compose -p "$project" up -d --build
 for attempt in $(seq 1 90); do
   if curl -fsS http://127.0.0.1:5179/api/v1/health/ready >/dev/null; then break; fi
   if [ "$attempt" -eq 90 ]; then

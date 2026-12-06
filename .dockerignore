@@ -1,4 +1,5 @@
-target/
+target/*
+!target/fitpro-1.0.0.jar
 .git/
 .env
 .env.*

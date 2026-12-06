@@ -45,10 +45,16 @@ Para ejecutar el entorno de prueba, proveer contraseñas desechables y ejecutar 
 4. Reiniciar el entorno restaurado con avisos desactivados. Conciliar avisos sin confirmar antes de reactivar el trabajador. Las sesiones deben volver a autenticarse y es necesario comprobar las versiones de credenciales.
 5. Antes de una actualización real, acordar y ensayar los objetivos de recuperación y pérdida de datos con el operador. No editar archivos de migración aplicados.
 
+## Auditoría de dependencias
+
+El inventario Maven de ejecución se revisa con `mvn dependency:list -DincludeScope=runtime -DoutputFile=target/dependencies.txt` y `python scripts/audit-maven-runtime.py target/dependencies.txt`. Solo se envían nombres y versiones públicas a OSV. Se fijaron Jackson 2.21.7, Log4j 2.25.5 y Tomcat 10.1.59, versiones que corrigen los avisos de esas dependencias en el inventario original.
+
+Spring Framework 6.2.19 tiene avisos para determinadas formas de renderizar errores HTML, flujos SSE con fragmentos y vistas XSLT. La revisión del código no encontró uso de esas API y el proxy excluye las rutas heredadas. El parche de la línea 6.2 requiere soporte Enterprise. La opción pública es migrar a una línea de Spring Boot compatible con Framework 7 corregido y repetir las pruebas antes de una salida pública. [Aviso de errores HTML](https://spring.io/security/cve-2026-59281/) [Aviso de SSE](https://spring.io/security/cve-2026-47890/) [Aviso de XSLT](https://spring.io/security/cve-2026-47884/)
+
 ## Decisión de salida y riesgos pendientes
 
 - **Bloqueante para salida pública.** No se ha probado un entorno de producción con TLS, proxies confiables, secretos gestionados, SMTP, respaldo externo y restauración. Compose es una referencia de desarrollo y CI con red interna.
 - **Bloqueante para múltiples réplicas de backend.** La sesión permanece en memoria. MySQL comparte límites y revocación, pero se necesita un almacén compartido de sesiones o un diseño de afinidad y recuperación probado.
-- **Pendiente.** Validar límites con tráfico realista detrás del proxy. Completar el inventario de dependencias del sistema operativo de las imágenes y la evidencia de escaneo de Java. La revisión npm en CI consulta vulnerabilidades conocidas y falla para severidad alta.
+- **Pendiente.** Validar límites con tráfico realista detrás del proxy y completar el escaneo del sistema operativo de las imágenes. La revisión npm en CI consulta vulnerabilidades conocidas y falla para severidad alta.
 - **Pendiente.** Completar la auditoría visual manual de todas las pantallas y los flujos OAuth global de Google, WebAuthn, reaprovisionamiento y administración avanzada de dispositivos. TOTP protege la administración global, pero una llave de seguridad es preferible para operaciones de alto riesgo.
 - **Opciones de arquitectura.** Compose sirve para reproducir el entorno en una máquina o runner. En un hosting de contenedores se requieren TLS y persistencia MySQL. Con frontend estático separado se necesita un proxy de mismo origen hacia el backend o un diseño explícito de cookies, CORS y CSRF verificado antes de producción.

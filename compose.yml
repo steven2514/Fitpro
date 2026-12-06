@@ -14,7 +14,9 @@ services:
       timeout: 3s
       retries: 30
   backend:
-    build: .
+    build:
+      context: .
+      target: ${RITUNEX_BACKEND_TARGET:-runtime}
     environment:
       DB_URL: jdbc:mysql://db:3306/ritunex?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=UTC
       DB_USER: ritunex
