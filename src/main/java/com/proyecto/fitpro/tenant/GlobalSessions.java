@@ -39,6 +39,7 @@ class GlobalSessions {
             request.changeSessionId();
         }
         clearGym(request);
+        clearMfa(request);
         csrf.saveToken(null, request, response);
 
         var securityContext = SecurityContextHolder.createEmptyContext();
@@ -56,6 +57,7 @@ class GlobalSessions {
         SecurityContextHolder.clearContext();
         context.saveContext(SecurityContextHolder.createEmptyContext(), request, response);
         clearGym(request);
+        clearMfa(request);
     }
 
     void selectGym(HttpServletRequest request, String slug) {
@@ -77,5 +79,9 @@ class GlobalSessions {
         if (session != null) {
             session.removeAttribute(ACTIVE_GYM);
         }
+    }
+
+    private void clearMfa(HttpServletRequest request) {
+        if (request.getSession(false) != null) request.getSession(false).removeAttribute(PlatformMfa.SESSION_ATTRIBUTE);
     }
 }

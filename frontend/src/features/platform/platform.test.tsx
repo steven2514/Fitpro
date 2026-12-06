@@ -14,6 +14,7 @@ function mount(allowed: boolean) {
   const mock = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (url.endsWith('/auth/gyms')) return Response.json([])
+    if (url.endsWith('/auth/platform-mfa')) return Response.json({ administrator: allowed, configured: allowed, verified: allowed })
     if (url.endsWith('/auth/csrf')) return Response.json({ headerName: 'X-CSRF-TOKEN', token: 'local-test' })
     if (!allowed) return new Response(null, { status: 403 })
     if (url.endsWith('/dashboard')) return Response.json({ registered: 9, active: 7, suspended: 2, linkedUsers: 18 })
@@ -39,7 +40,7 @@ afterEach(() => { cleanup(); resetCsrf(); vi.unstubAllGlobals() })
 it('blocks accounts without a platform role before loading administrative data', async () => {
   const calls = mount(false)
   await screen.findByText(/no tiene acceso a la administración global/)
-  expect(calls.mock.calls.map(([url]) => String(url)).filter(url => url.includes('/platform/'))).toEqual(['/api/v1/platform/dashboard'])
+  expect(calls.mock.calls.map(([url]) => String(url)).filter(url => url.includes('/platform/'))).toEqual([])
 })
 
 it('requires confirmation, sends CSRF without a tenant header and displays the audit log', async () => {

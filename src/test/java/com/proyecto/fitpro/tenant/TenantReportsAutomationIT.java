@@ -55,6 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("prod")
 @SpringBootTest(properties = {
     "spring.flyway.enabled=true",
+    "fortiva.platform.totp.seeds={\"mfa-report@example.test\":\"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=\",\"mfa-attendance@example.test\":\"MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=\"}",
     "fortiva.notices.enabled=false",
     "spring.config.import=optional:classpath:/reports-it-inexistente.properties"
 })
@@ -388,7 +389,7 @@ class TenantReportsAutomationIT {
     @Test
     void plataformaGestionaAccesoYAuditoriaSinPrivilegiosOperativos() throws Exception {
         String base = "/api/v1/platform";
-        var platform = identity(north, TRAINER);
+        var platform = identity(north, TRAINER, "mfa-report@example.test");
         jdbc.update("DELETE FROM tenant_membership WHERE identity_id = ?", platform.getId());
         jdbc.update("UPDATE global_identity SET platform_role = 'SUPER_ADMIN' WHERE id = ?", platform.getId());
         var session = new MockHttpSession();
@@ -396,6 +397,8 @@ class TenantReportsAutomationIT {
             .andExpect(status().isNoContent());
         mvc.perform(get(base + "/dashboard")).andExpect(status().isUnauthorized());
         mvc.perform(get(base + "/dashboard").session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(base + "/dashboard").session(session)).andExpect(status().isForbidden());
+        verifyMfa(session);
         mvc.perform(get(base + "/dashboard").session(session)).andExpect(status().isOk());
         mvc.perform(get(base + "/gyms").session(session)).andExpect(status().isOk());
         mvc.perform(get(base + "/identities").session(session)).andExpect(status().isOk());
@@ -505,10 +508,14 @@ class TenantReportsAutomationIT {
         write(post(path + "/redeem"), login(other, north), Map.of("token", token)).andExpect(status().isConflict());
         write(post(path + "/redeem"), memberSession, Map.of("token", token)).andExpect(status().isOk());
         write(post(path + "/redeem"), memberSession, Map.of("token", token)).andExpect(status().isConflict());
+        write(post(path + "/reconcile"), memberSession, Map.of("token", token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+        write(post(path + "/reconcile"), login(other, north), Map.of("token", token)).andExpect(status().isNotFound());
         String platform = "/api/v1/platform/dashboard";
-        var admin = identity(north, TRAINER);
+        var admin = identity(north, TRAINER, "mfa-attendance@example.test");
         jdbc.update("UPDATE global_identity SET platform_role='SUPER_ADMIN' WHERE id=?", admin.getId());
         var globalSession = login(admin, north);
+        verifyMfa(globalSession);
         mvc.perform(get(platform).session(globalSession)).andExpect(status().isOk());
         mvc.perform(get(path).session(globalSession)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/payments").session(globalSession)).andExpect(status().isForbidden());
@@ -655,11 +662,22 @@ class TenantReportsAutomationIT {
     }
 
     private GlobalIdentity identity(Tenant gym, TenantMembership.Role role) {
-        var identity = new GlobalIdentity(UUID.randomUUID() + "@example.test");
+        return identity(gym, role, UUID.randomUUID() + "@example.test");
+    }
+
+    private GlobalIdentity identity(Tenant gym, TenantMembership.Role role, String email) {
+        var identity = new GlobalIdentity(email);
         identity.replacePasswordHash(encoder.encode(PASSWORD));
         identities.saveAndFlush(identity);
         memberships.saveAndFlush(new TenantMembership(identity, gym, role, TenantMembership.Status.ACTIVE));
         return identity;
+    }
+
+    private void verifyMfa(MockHttpSession session) throws Exception {
+        var seed = "12345678901234567890".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        String code = PlatformMfa.code(seed, Instant.now().getEpochSecond() / 30);
+        write(post(AUTH + "/platform-mfa"), session, Map.of("code", code)).andExpect(status().isNoContent());
+        write(post(AUTH + "/platform-mfa"), session, Map.of("code", code)).andExpect(status().isUnauthorized());
     }
 
     private MockHttpSession login(GlobalIdentity identity, Tenant gym) throws Exception {

@@ -1,0 +1,143 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { createHmac, randomUUID } from 'node:crypto'
+
+const emails = {
+  platform: 'platform.e2e@example.test', owner: 'owner.e2e@example.test',
+  admin: 'admin.e2e@example.test', trainer: 'trainer.e2e@example.test', member: 'member.e2e@example.test',
+}
+const slug = 'demo-e2e-' + randomUUID().slice(0, 8)
+const path = (module: string) => '/app/g/' + slug + '/' + module
+
+async function request(context: BrowserContext, endpoint: string, body?: object, tenant?: string, expected = 200, method = 'POST') {
+  const headers: Record<string, string> = {}
+  if (tenant) headers['X-Fortiva-Tenant'] = tenant
+  if (body !== undefined) {
+    const csrf = await context.request.get('/api/v1/auth/csrf')
+    const token = await csrf.json()
+    headers[token.headerName] = token.token
+  }
+  const result = await context.request.fetch('/api/v1' + endpoint, {
+    method: body !== undefined ? method : 'GET', data: body, headers,
+  })
+  expect(result.status(), endpoint).toBe(expected)
+  return expected === 200 || expected === 201 ? result.json() : undefined
+}
+
+function totp(seed: string) {
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+  const hash = createHmac('sha1', Buffer.from(seed, 'base64')).update(counter).digest()
+  return String((hash.readUInt32BE(hash[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+async function logIn(page: Page, email: string, password: string) {
+  await page.goto('/app/acceso')
+  await page.getByLabel('Correo electrónico').fill(email)
+  await page.locator('#password').fill(password)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Selecciona un gimnasio' })).toBeVisible()
+}
+
+async function selectGym(page: Page) {
+  await page.getByRole('button', { name: new RegExp(slug) }).click()
+  await expect(page).toHaveURL(new RegExp('/app/g/' + slug + '$'))
+}
+
+async function noOverflow(page: Page) {
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+}
+
+test('operational lifecycle, five roles, MFA, failures and revocation on a real MySQL database', async ({ browser }) => {
+  const password = process.env.RITUNEX_E2E_PASSWORD
+  const seed = process.env.RITUNEX_E2E_TOTP
+  if (!password || !seed) throw new Error('Proporciona las credenciales de prueba desechables del entorno E2E.')
+  const contexts = await Promise.all(Object.keys(emails).map(() => browser.newContext()))
+  const [global, owner, admin, trainer, member] = contexts as [BrowserContext, BrowserContext, BrowserContext, BrowserContext, BrowserContext]
+  try {
+    const platformPage = await global.newPage()
+    await logIn(platformPage, emails.platform, password)
+    await request(global, '/platform/dashboard', undefined, undefined, 403)
+    await platformPage.getByRole('link', { name: 'Administrar plataforma' }).click()
+    await expect(platformPage.getByRole('heading', { name: 'Verifica tu acceso a plataforma' })).toBeVisible()
+    await platformPage.getByLabel('Código de tu autenticador').fill(totp(seed))
+    await platformPage.getByRole('button', { name: 'Verificar acceso' }).click()
+    await expect(platformPage.getByRole('heading', { name: 'Administración de plataforma' })).toBeVisible()
+    await noOverflow(platformPage)
+    const findIdentity = async (email: string) =>
+      (await request(global, '/platform/identities?q=' + encodeURIComponent(email))).items[0].id as number
+    const ownerId = await findIdentity(emails.owner)
+    const gym = await request(global, '/platform/gyms', { slug, gym: { name: 'Gimnasio E2E', zone: 'UTC' }, ownerId })
+    for (const [email, role] of [[emails.admin, 'GYM_ADMIN'], [emails.trainer, 'TRAINER'], [emails.member, 'MEMBER']] as const) {
+      const id = await findIdentity(email)
+      await request(global, '/platform/gyms/' + gym.id + '/memberships/' + id, { role, status: 'ACTIVE' }, undefined, 200, 'PUT')
+    }
+    await request(global, '/auth/gym', { slug }, undefined, 403)
+
+    const ownerPage = await owner.newPage()
+    await logIn(ownerPage, emails.owner, password)
+    await selectGym(ownerPage)
+    await expect(ownerPage.getByRole('heading', { name: 'Operación del gimnasio' })).toBeVisible()
+    const profile = await request(owner, '/clients', { email: emails.member, profile: { nombre: 'Socia', apellido: 'E2E' } }, slug, 201)
+    const trainerProfile = await request(owner, '/trainers', { email: emails.trainer, profile: { nombre: 'Entrenador E2E' } }, slug, 201)
+    const plan = await request(owner, '/plans', { nombre: 'Plan E2E', precioContrato: 60000, duracionDias: 30, incluyeClases: true }, slug, 201)
+    const subscription = await request(owner, '/subscriptions', { clienteId: profile.id, planId: plan.id }, slug, 201)
+    const today = await request(owner, '/reports/dashboard', undefined, slug)
+    const paymentFields = { requestKey: randomUUID(), subscriptionId: subscription.id, amount: '20000.25',
+      method: 'CASH', receivedOn: today.fechaLocal }
+    const payment = await request(owner, '/payments', paymentFields, slug)
+    expect((await request(owner, '/payments', paymentFields, slug)).id).toBe(payment.id)
+    const cls = await request(owner, '/classes', { nombre: 'Clase E2E', capacidad: 5, diaSemana: 'MONDAY',
+      hora: '08:00', duracionMinutos: 40, entrenadorId: trainerProfile.id }, slug, 201)
+    await request(owner, '/classes/' + cls.id + '/enrollments', { clienteId: profile.id }, slug, 201)
+    await request(owner, '/nutrition', { clienteId: profile.id, recomendacion: { tipoComida: 'Almuerzo E2E',
+      calorias: 540, proteinasGramos: 30, carbohidratosGramos: 70, grasasGramos: 15 } }, slug, 201)
+
+    const adminPage = await admin.newPage()
+    await logIn(adminPage, emails.admin, password)
+    await selectGym(adminPage)
+    await adminPage.goto(path('pagos'))
+    await expect(adminPage.getByRole('button', { name: 'Comprobante' })).toBeVisible()
+    await noOverflow(adminPage)
+    const code = (await request(admin, '/attendance/tokens', { clientId: profile.id }, slug)).token
+
+    const trainerPage = await trainer.newPage()
+    await logIn(trainerPage, emails.trainer, password)
+    await selectGym(trainerPage)
+    await expect(trainerPage.getByRole('heading', { name: 'Panel del entrenador' })).toBeVisible()
+    await request(trainer, '/payments', undefined, slug, 403)
+    await request(trainer, '/progress/clients/' + profile.id, undefined, slug, 404)
+    const routine = await request(trainer, '/workouts', { clienteId: profile.id, rutina: { nombre: 'Rutina E2E' } }, slug, 201)
+
+    const memberPage = await member.newPage()
+    await logIn(memberPage, emails.member, password)
+    await selectGym(memberPage)
+    await expect(memberPage.getByRole('heading', { name: 'Hola, Socia' })).toBeVisible()
+    await expect(memberPage.getByText('Almuerzo E2E', { exact: false })).toBeVisible()
+    await expect(memberPage.getByRole('link', { name: /Rutina E2E/ })).toHaveAttribute('href', path('rutinas/' + routine.id) + '#ejercicios')
+    await noOverflow(memberPage)
+    await request(member, '/reports/dashboard', undefined, slug, 403)
+    await request(member, '/attendance/redeem', { token: code }, slug)
+    await request(member, '/attendance/redeem', { token: code }, slug, 409)
+    const visit = await request(member, '/attendance/reconcile', { token: code }, slug)
+    await request(admin, '/attendance/' + visit.id + '/checkout', {}, slug)
+    await expect.poll(async () => (await request(member, '/attendance', undefined, slug)).items[0].status).toBe('CLOSED')
+
+    await memberPage.route('**/api/v1/payments?*', route => route.abort())
+    await memberPage.goto(path('pagos'))
+    await expect(memberPage.getByText('No pudimos consultar el historial.')).toBeVisible({ timeout: 15_000 })
+    await memberPage.unroute('**/api/v1/payments?*')
+    await memberPage.reload()
+    await expect(memberPage.getByRole('button', { name: 'Comprobante' })).toBeVisible()
+
+    await request(global, '/platform/gyms/' + gym.id + '/status', { status: 'SUSPENDED' }, undefined, 200, 'PUT')
+    await request(owner, '/reports/dashboard', undefined, slug, 403)
+    await memberPage.reload()
+    await expect(memberPage.getByRole('heading', { name: 'Selecciona un gimnasio' })).toBeVisible()
+    await expect(memberPage.getByRole('button', { name: 'Comprobante' })).toHaveCount(0)
+  } finally {
+    await Promise.all(contexts.map(context => context.close()))
+  }
+})

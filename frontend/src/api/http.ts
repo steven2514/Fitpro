@@ -63,6 +63,7 @@ async function request<T>(path: string, options: RequestOptions, tenant?: string
 }
 
 type AuthPath = '/auth/login' | '/auth/logout' | '/auth/gyms' | '/auth/gym'
+  | '/auth/platform-mfa'
   | '/auth/password/forgot' | '/auth/password/reset' | '/auth/invitations/accept'
 type TenantPath =
   | '/auth/invitations'

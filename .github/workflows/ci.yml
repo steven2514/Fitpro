@@ -58,5 +58,42 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+          npm audit --audit-level=high
           npm test
           npm run build
+
+  e2e:
+    name: Playwright and MySQL 8.4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Playwright
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Exercise the disposable stack
+        env:
+          COOKIE_SEGURA: 'false'
+        run: |
+          command -v htpasswd >/dev/null || (sudo apt-get update && sudo apt-get install -y apache2-utils)
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+          export RITUNEX_E2E_PASSWORD=$(openssl rand -hex 18)
+          export RITUNEX_E2E_TOTP=$(openssl rand -base64 20)
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$MYSQL_ROOT_PASSWORD"
+          echo "::add-mask::$RITUNEX_E2E_PASSWORD"
+          echo "::add-mask::$RITUNEX_E2E_TOTP"
+          export FORTIVA_PLATFORM_TOTP_SEEDS=$(printf '{"platform.e2e@example.test":"%s"}' "$RITUNEX_E2E_TOTP")
+          bash scripts/e2e-compose.sh
