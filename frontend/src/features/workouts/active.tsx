@@ -271,6 +271,9 @@ function SessionSummary({ gym, session }: { gym: Gym; session: Session }) {
     <Link to={root(gym)}>Volver a Entrenar</Link>
     <h1>{session.planned.title}</h1>
     <p>{statusLabels[session.status]}</p>
+    <p><time dateTime={session.startedAt}>{new Date(session.startedAt).toLocaleString('es')}</time>
+      {session.endedAt && <> · <time dateTime={session.endedAt}>{new Date(session.endedAt).toLocaleString('es')}</time></>}
+    </p>
     <Timings session={session} />
     {summary && <><div className="active-card">
       <h2>Resumen</h2>
@@ -301,7 +304,8 @@ const closing = {
 
 function SessionEditor({ gym, initial }: { gym: Gym; initial: Session }) {
   const { state, sync } = useWorkoutSync(gym.slug, initial)
-  const { session, journal, pending, sending, error } = state
+  const { session, journal, pending, sending, action, error } = state
+  const closingSession = action === 'FINISH' || action === 'END_EARLY' || action === 'CANCEL'
   const [confirm, setConfirm] = useState<keyof typeof closing>()
   const client = useQueryClient()
   useEffect(() => {
@@ -340,7 +344,7 @@ function SessionEditor({ gym, initial }: { gym: Gym; initial: Session }) {
         setConfirm(undefined)
         void sync.flush(action)
       }} />}
-    <fieldset className="active-form" disabled={confirm !== undefined || reload}>
+    <fieldset className="active-form" disabled={confirm !== undefined || reload || closingSession}>
       <legend>Ejercicios de la sesión</legend>
       {!journal.exercises.length && <p className="empty-state">Añade tu primer ejercicio.</p>}
       {journal.exercises.map((entry, index) => <EditExercise key={entry.id} gym={gym} session={session} entry={entry} index={index}
@@ -361,9 +365,9 @@ function SessionEditor({ gym, initial }: { gym: Gym; initial: Session }) {
     </fieldset>
     <section className="active-card">
       <h2>Bienestar y notas privadas</h2>
-      <label>Notas del entrenamiento<textarea value={journal.notes} maxLength={2000} disabled={reload || !!confirm}
+      <label>Notas del entrenamiento<textarea value={journal.notes} maxLength={2000} disabled={reload || !!confirm || closingSession}
         onChange={e => sync.edit({ ...journal, notes: e.target.value })} /></label>
-      <label>Molestias, dolor u otros síntomas<textarea value={journal.symptoms} maxLength={2000} disabled={reload || !!confirm}
+      <label>Molestias, dolor u otros síntomas<textarea value={journal.symptoms} maxLength={2000} disabled={reload || !!confirm || closingSession}
         onChange={e => sync.edit({ ...journal, symptoms: e.target.value })} /></label>
       <div className="active-actions">
         <button className="secondary" disabled={sending || !!error} onClick={() => setConfirm('END_EARLY')}>Finalizar antes de tiempo</button>

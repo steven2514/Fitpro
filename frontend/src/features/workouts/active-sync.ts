@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/http'
 import { isOpen, savedSession, sessionCommand, type Action, type Command, type Journal, type Session } from './active-model'
 
-type State = { session: Session; journal: Journal; pending: boolean; sending: boolean; error?: unknown }
+type State = { session: Session; journal: Journal; pending: boolean; sending: boolean; action?: Action; error?: unknown }
 const retryable = (error: unknown) => !(error instanceof ApiError) || error.status >= 500 || error.status === 429
 const requiresRevision = (error: unknown) => error instanceof ApiError && [401, 403, 409].includes(error.status)
 
@@ -12,15 +12,18 @@ export function workoutSync(gym: string, initial: Session, publish: (state: Stat
   let generation = 0
   let durable = 0
   let sending = false
+  let actionInFlight: Action | undefined
   let retry: { body: Command; generation: number } | undefined
   let error: unknown
-  const state = (): State => ({ session, journal, pending: durable !== generation || retry !== undefined, sending, error })
+  const state = (): State => ({ session, journal, pending: durable !== generation || retry !== undefined,
+    sending, action: actionInFlight ?? retry?.body.action, error })
 
   async function flush(action: Action = 'SAVE') {
     if (sending || !isOpen(session.status) || (requiresRevision(error) && retry === undefined)) return
     if (!retry && action === 'SAVE' && generation === durable) return
     const attempt = retry ?? { body: { requestKey: crypto.randomUUID(), revision: session.revision, action, journal }, generation }
     sending = true
+    actionInFlight = attempt.body.action
     error = undefined
     publish(state())
     try {
@@ -33,6 +36,7 @@ export function workoutSync(gym: string, initial: Session, publish: (state: Stat
       retry = retryable(failure) ? attempt : undefined
     } finally {
       sending = false
+      actionInFlight = undefined
       publish(state())
     }
     if (!error && durable !== generation && isOpen(session.status)) void flush()

@@ -457,6 +457,16 @@ class TenantWorkoutsIT {
         String nextPlank = next.path("journal").path("exercises").get(0).path("id").asText();
         mvc.perform(get(attempt + "/previous/" + nextPlank).session(first)).andExpect(status().isOk())
             .andExpect(jsonPath("$.occurrences[0][0].durationSeconds").value(35));
+        write(post(attempt + "/commands"), first, Map.of("requestKey", UUID.randomUUID(), "revision", 1, "action", "CANCEL"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        int profile = client(northStaff, member);
+        int assignment = createWorkout(northStaff, profile, "Rutina de entrenador");
+        createExercise(northStaff, assignment);
+        write(post(api), first, Map.of("requestKey", UUID.randomUUID(), "source", "ASSIGNED", "routineId", assignment))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.planned.source").value("ASSIGNED"))
+            .andExpect(jsonPath("$.planned.exercises[0].sets[0].count").value(3))
+            .andExpect(jsonPath("$.journal.exercises[0].sets.length()").value(3));
     }
 
     private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {
