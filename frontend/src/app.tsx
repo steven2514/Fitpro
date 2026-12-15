@@ -1,5 +1,5 @@
 import { useTenantAccess } from './api/tenant-access'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, CalendarDays, ClipboardList, CreditCard, Dumbbell, LayoutDashboard, LogOut, Menu, Moon, Sun, Eye, EyeOff, Users } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
@@ -16,6 +16,7 @@ import { Platform, PlatformLink } from './features/platform/platform'
 import { LedgerSummary, Payments } from './features/operations/payments'
 import { Attendance } from './features/operations/attendance'
 import { Progress } from './features/wellness/progress'
+
 import { Workouts } from './features/workouts/workouts'
 import { Classes } from './features/classes/classes'
 import { Trainers } from './features/trainers/trainers'
@@ -23,6 +24,8 @@ import { Clients } from './features/clients/clients'
 import { Recovery } from './features/recovery/recovery'
 import { DashboardCharts, reportCharts, useChartPages } from './features/dashboard/charts'
 import { DashboardMetrics, DashboardPeriod, type DashboardData, type Period } from './features/dashboard/dashboard'
+
+const ActiveWorkout = lazy(() => import('./features/workouts/active').then(module => ({ default: module.ActiveWorkout })))
 
 function ThemeToggle() {
   const [theme, setTheme] = useState(() =>
@@ -228,6 +231,8 @@ function GymWorkspace() {
       <Route path="clientes/*" element={<Clients gym={gym} />} />
       <Route path="entrenadores/*" element={<Trainers gym={gym} />} />
       <Route path="clases/*" element={<Classes gym={gym} />} />
+      {gym.role === 'MEMBER' && <><Route path="entrenar" element={<Suspense fallback={<p role="status">Cargando entrenamiento…</p>}><ActiveWorkout key={gym.slug} gym={gym} /></Suspense>} />
+        <Route path="entrenar/:sessionId" element={<Suspense fallback={<p role="status">Cargando entrenamiento…</p>}><ActiveWorkout key={gym.slug} gym={gym} /></Suspense>} /></>}
       <Route path="rutinas/*" element={<Workouts gym={gym} />} />
       <Route path="nutricion" element={<Nutrition gym={gym} />} />
       <Route path="reportes" element={<Reports gym={gym} />} />
@@ -268,6 +273,7 @@ function GymShell({ gym, children }: { gym: Gym; children: ReactNode }) {
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/planes`}><CreditCard size={18} />Planes</NavLink>}
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/suscripciones`}><ClipboardList size={18} />
           {management ? 'Suscripciones' : 'Mis suscripciones'}</NavLink>}
+        {gym.role === 'MEMBER' && <NavLink to={`${gymPath}/entrenar`}><Dumbbell size={18} />Entrenar</NavLink>}
         <NavLink to={`${gymPath}/rutinas`}><Dumbbell size={18} />{gym.role === 'MEMBER' ? 'Mis rutinas' : 'Rutinas'}</NavLink>
         {gym.role !== 'TRAINER' && <NavLink to={`${gymPath}/nutricion`}>{management ? 'Nutrición' : 'Mi alimentación'}</NavLink>}
         {gym.role === 'MEMBER' && <>

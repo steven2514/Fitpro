@@ -35,7 +35,7 @@ function PersonalList({ gym }: { gym: Gym }) {
 
 export { PersonalList }
 
-function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string, catalogId?: number) => void; full: boolean }) {
+export function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string, catalogId?: number) => void; full: boolean }) {
   const [name, setName] = useState('')
   const [criteria, setCriteria] = useState({ q: '', page: 0 })
   const params = new URLSearchParams({ q: criteria.q, page: String(criteria.page) })
@@ -192,6 +192,7 @@ function PlanEditor({ gym, initial, id }: { gym: Gym; initial: Plan; id?: number
   return <section className="personal-section">
     <Link to={listPath}>Volver a Mis rutinas</Link>
     <h1>{id ? 'Editar rutina personal' : 'Nueva rutina personal'}</h1>
+    {id && <Link to={`/app/g/${encodeURIComponent(gym.slug)}/entrenar?source=PERSONAL&routine=${id}`}>Entrenar con esta rutina</Link>}
     <form onSubmit={save} noValidate>
       <fieldset className="personal-plan" disabled={mutation.isPending}>
         <div className="personal-fields">
