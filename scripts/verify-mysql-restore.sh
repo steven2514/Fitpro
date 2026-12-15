@@ -47,7 +47,8 @@ SELECT COUNT(*) FROM gym_attendance;
 SELECT COUNT(*) FROM rutina;
 SELECT COUNT(*) FROM alimentacion;
 SELECT COUNT(*) FROM platform_audit;
-CHECKSUM TABLE tenant,global_identity,tenant_membership,cliente,suscripcion,gym_payment,gym_attendance,rutina,alimentacion,platform_audit,flyway_schema_history EXTENDED;
+SELECT COUNT(*) FROM personal_workout;
+CHECKSUM TABLE tenant,global_identity,tenant_membership,cliente,suscripcion,gym_payment,gym_attendance,rutina,alimentacion,platform_audit,personal_workout,flyway_schema_history EXTENDED;
 SELECT COUNT(*) FROM gym_payment p LEFT JOIN suscripcion s
   ON p.tenant_id=s.tenant_id AND p.subscription_id=s.idSuscripcion AND p.client_id=s.idCliente
   WHERE s.idSuscripcion IS NULL;
@@ -62,6 +63,6 @@ printf '%s\n' "$validation" | docker exec -i "$instance" sh -ec '
   MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --batch --skip-column-names ritunex
 ' > "$temp/restored.tsv"
 diff -u "$temp/source.tsv" "$temp/restored.tsv"
-test "$(head -n 1 "$temp/restored.tsv")" = "14"
+test "$(head -n 1 "$temp/restored.tsv")" = "15"
 test "$(tail -n 2 "$temp/restored.tsv" | sort -u)" = "0"
-echo 'Respaldo restaurado en una segunda instancia MySQL 8.4 sin red. Coinciden 11 conteos y 11 checksums, sin relaciones huérfanas.'
+echo 'Respaldo restaurado en una segunda instancia MySQL 8.4 sin red. Coinciden 12 conteos y 12 checksums, sin relaciones huérfanas.'

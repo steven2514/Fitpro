@@ -28,6 +28,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -287,6 +288,39 @@ class TenantWorkoutsIT {
         assertThat(legacyExercises.findById(scopedExercise)).isEmpty();
         assertThat(legacyExercises.findById(oldExercise)).isPresent();
         mvc.perform(get(exercises(scoped) + "/" + scopedExercise).session(northStaff)).andExpect(status().isOk());
+    }
+
+    @Test
+    void rutinasPersonalesSonPrivadasParaElSocioYParaElGimnasio() throws Exception {
+        String personal = "/api/v1/personal-workouts";
+        var identity = identity(north, TenantMembership.Role.MEMBER);
+        var member = login(identity, north);
+        var other = login(identity(north, TenantMembership.Role.MEMBER), north);
+        memberships.saveAndFlush(new TenantMembership(identity, south, TenantMembership.Role.MEMBER,
+            TenantMembership.Status.ACTIVE));
+        var southSession = login(identity, south);
+        var sets = List.of(Map.of("type", "WORKING", "minReps", 8, "maxReps", 12, "restSeconds", 90));
+        var exercise = Map.of("name", "Sentadilla", "notes", "Pausa breve", "sets", sets);
+        var training = Map.of("title", "Pierna", "type", "TRAINING", "exercises", List.of(exercise));
+        var rest = Map.of("title", "Descanso", "type", "REST", "exercises", List.of());
+        var days = List.of(training, rest, rest, rest, rest, rest, rest);
+        var input = Map.of("name", "Rutina privada", "method", "STRENGTH", "days", days);
+        int id = created(write(post(personal), member, input));
+        String record = personal + "/" + id;
+        mvc.perform(get(record).session(member)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.days[0].exercises[0].sets[0].minReps").value(8));
+        mvc.perform(get(record).session(other)).andExpect(status().isNotFound());
+        mvc.perform(get(record).session(southSession)).andExpect(status().isNotFound());
+        mvc.perform(get(record).session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(record).session(member).header("X-Fortiva-Tenant", south.getSlug()))
+            .andExpect(status().isConflict());
+        write(put(record), other, input).andExpect(status().isNotFound());
+        write(delete(record), other, Map.of()).andExpect(status().isNotFound());
+        write(post(record + "/duplicate"), other, Map.of()).andExpect(status().isNotFound());
+        write(post(personal), member, Map.of("name", "Inválida", "method", "CUSTOM", "days", List.of(rest)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(WORKOUTS).session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0));
     }
 
     private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {

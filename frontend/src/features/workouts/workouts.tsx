@@ -8,6 +8,7 @@ import { workoutKeys, workouts } from './api'
 import { CatalogForm, CatalogList, CatalogRecord } from './catalog'
 import { WorkoutRecord } from './detail'
 import { canEdit, canManage, workoutPath } from './shared'
+import { PersonalList, PersonalRoutes } from './personal'
 import { WorkoutForm } from './workout-form'
 
 export function WorkoutResults({ gym, client, trainer, q = '', level = '' }: {
@@ -55,6 +56,7 @@ function WorkoutList({ gym }: { gym: Gym }) {
         <Link className="primary action-link" to="nueva">Crear rutina</Link></div>}
     </header>
     {location.state?.success && <p role="status" className="success-state">{location.state.success}</p>}
+    {gym.role === 'MEMBER' && <><PersonalList gym={gym} /><h2>Rutinas asignadas por entrenadores</h2></>}
     <form className="client-filters" onSubmit={search}>
       <div><label htmlFor="routine-query">Buscar rutina</label><input id="routine-query" name="q" type="search" maxLength={100} /></div>
       <div><label htmlFor="routine-level">Nivel</label><input id="routine-level" name="level" maxLength={50} /></div>
@@ -67,6 +69,7 @@ function Denied() { return <p role="alert" className="notice">Tu rol no permite 
 export function Workouts({ gym }: { gym: Gym }) {
   return <Routes>
     <Route index element={<WorkoutList gym={gym} />} />
+    <Route path="personales/*" element={gym.role === 'MEMBER' ? <PersonalRoutes key={gym.slug} gym={gym} /> : <Denied />} />
     <Route path="nueva" element={canEdit(gym) ? <WorkoutForm gym={gym} /> : <Denied />} />
     <Route path=":id" element={<WorkoutRecord gym={gym} />} />
     <Route path=":id/editar" element={canEdit(gym) ? <WorkoutRecord gym={gym} edit /> : <Denied />} />
