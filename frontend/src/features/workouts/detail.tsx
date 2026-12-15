@@ -109,6 +109,8 @@ function WorkoutDetail({ gym, row }: { gym: Gym; row: Workout }) {
   function ask(target: 'workout' | Exercise) { removal.reset(); setConfirm(target) }
   return <section>
     <header className="client-heading"><Link to={workoutPath(gym)}>Rutinas</Link><h1>{row.nombre}</h1>
+      {gym.role === 'MEMBER' && <Link className="primary action-link"
+        to={`/app/g/${encodeURIComponent(gym.slug)}/entrenar?source=ASSIGNED&routine=${row.id}`}>Entrenar con esta rutina</Link>}
       {canEdit(gym) && <div className="client-actions"><Link className="secondary action-link" to="editar">Editar rutina</Link>
         <button className="secondary danger-action" onClick={() => ask('workout')}>Eliminar rutina</button></div>}
     </header>

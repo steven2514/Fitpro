@@ -1,0 +1,20 @@
+.active-workout { display: grid; gap: 1rem; min-inline-size: 0; padding-bottom: 2rem; }
+.active-workout h1, .active-workout h2 { margin-block: .25rem .55rem; overflow-wrap: anywhere; }
+.active-card, .active-series, .active-session-header { min-inline-size: 0; padding: .9rem; border: 1px solid var(--outline); border-radius: .85rem; background: var(--surface); }
+.active-card, .active-series { margin-block: .75rem; }
+.active-session-header { position: sticky; top: 0; z-index: 2; }
+.active-actions { display: flex; gap: .65rem; flex-wrap: wrap; margin-block: .5rem; }
+.active-actions :is(.primary, .secondary) { margin: 0; min-block-size: 44px; }
+.active-fields, .active-times { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.active-times { font-variant-numeric: tabular-nums; }
+.active-times strong { display: block; font-size: 1.25rem; }
+.active-form { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.active-workout label { display: grid; gap: .3rem; min-inline-size: 0; }
+.active-workout :is(select, textarea) { min-block-size: 44px; width: 100%; padding: .6rem; color: var(--ink); background: var(--surface); border: 1px solid var(--outline); border-radius: .65rem; font: inherit; }
+.active-workout textarea { resize: vertical; }
+.active-workout summary { cursor: pointer; padding-block: .6rem; }
+.active-workout button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.active-choices { display: grid; gap: .45rem; padding: 0; list-style: none; }
+.active-choices button { width: 100%; text-align: start; }
+.active-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.active-choice { margin-block: .6rem; }

@@ -375,6 +375,100 @@ class TenantWorkoutsIT {
             .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void sesionesActivasAisladasSonIdempotentesYRetienenLaRutinaOriginal() throws Exception {
+        String api = "/api/v1/workout-sessions";
+        var member = identity(north, TenantMembership.Role.MEMBER);
+        var first = login(member, north);
+        var second = login(member, north);
+        var other = login(identity(north, TenantMembership.Role.MEMBER), north);
+        var trainer = login(identity(north, TenantMembership.Role.TRAINER), north);
+        var admin = login(identity(north, TenantMembership.Role.GYM_ADMIN), north);
+        var rest = Map.of("title", "Descanso", "type", "REST", "exercises", List.of());
+        var training = Map.of("title", "Core", "type", "TRAINING", "exercises", List.of(
+            Map.of("name", "Plancha", "notes", "Objetivo estable", "measurement", "DURATION",
+                "sets", List.of(Map.of("type", "WORKING", "durationSeconds", 30, "restSeconds", 90)))));
+        int routine = created(write(post("/api/v1/personal-workouts"), first, Map.of(
+            "name", "Original", "method", "CUSTOM", "days", List.of(rest, training, rest, rest, rest, rest, rest))));
+        var requestKey = UUID.randomUUID();
+        var input = Map.of("requestKey", requestKey, "source", "PERSONAL", "routineId", routine, "day", 1);
+        var gate = new java.util.concurrent.CountDownLatch(1);
+        int id;
+        try (var devices = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var one = devices.submit(() -> { gate.await(); return write(post(api), first, input).andReturn(); });
+            var two = devices.submit(() -> {
+                gate.await();
+                return write(post(api), second, Map.of("requestKey", UUID.randomUUID(), "source", "FREE")).andReturn();
+            });
+            gate.countDown();
+            var results = List.of(one.get(20, java.util.concurrent.TimeUnit.SECONDS), two.get(20, java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(results.stream().map(result -> result.getResponse().getStatus()).toList()).containsExactlyInAnyOrder(201, 409);
+            if (results.get(0).getResponse().getStatus() != 201) {
+                var free = json.readTree(results.get(1).getResponse().getContentAsString());
+                write(post(api + "/" + free.path("id").asLong() + "/commands"), second, Map.of(
+                    "requestKey", UUID.randomUUID(), "revision", 1, "action", "CANCEL")).andExpect(status().isOk());
+            }
+            id = created(write(post(api), first, input));
+        }
+        String url = api + "/" + id;
+        int copy = created(write(post("/api/v1/personal-workouts/" + routine + "/duplicate"), first, Map.of()));
+        String commands = url + "/commands";
+        mvc.perform(get(api + "/current").session(second)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        write(delete("/api/v1/personal-workouts/" + routine), first, Map.of()).andExpect(status().isNoContent());
+        mvc.perform(get(url).session(first)).andExpect(jsonPath("$.planned.sourceRevision").value(1))
+            .andExpect(jsonPath("$.planned.exercises[0].sets[0].durationSeconds").value(30));
+        mvc.perform(get(url).session(other)).andExpect(status().isNotFound());
+        for (var staff : List.of(northStaff, admin, trainer)) {
+            mvc.perform(get(url).session(staff)).andExpect(status().isForbidden());
+        }
+        memberships.saveAndFlush(new TenantMembership(member, south, TenantMembership.Role.MEMBER, TenantMembership.Status.ACTIVE));
+        var otherGym = login(member, south);
+        mvc.perform(get(url).session(otherGym)).andExpect(status().isNotFound());
+
+        var pauseKey = UUID.randomUUID();
+        var pause = Map.of("requestKey", pauseKey, "revision", 1, "action", "PAUSE");
+        write(post(commands), first, pause).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAUSED"));
+        write(post(commands), second, pause).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+        write(post(commands), second, Map.of("requestKey", UUID.randomUUID(), "revision", 1, "action", "RESUME"))
+            .andExpect(status().isConflict());
+        write(post(commands), second, Map.of("requestKey", UUID.randomUUID(), "revision", 2, "action", "RESUME"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        var view = json.readTree(mvc.perform(get(url).session(second)).andReturn().getResponse().getContentAsString());
+        String plankId = view.path("journal").path("exercises").get(0).path("id").asText();
+        var done = Map.of("id", UUID.randomUUID(), "type", "WORKING", "completed", true, "durationSeconds", 35, "loadKg", 12);
+        var unfinished = Map.of("id", UUID.randomUUID(), "type", "WARMUP", "completed", false, "durationSeconds", 25);
+        var journal = Map.of("notes", "Nota local", "symptoms", "Molestia ficticia", "exercises", List.of(Map.of(
+            "id", plankId, "name", "Plancha", "measurement", "DURATION", "notes", "Control", "sets", List.of(done, unfinished))));
+        var finish = Map.of("requestKey", UUID.randomUUID(), "revision", 3, "action", "END_EARLY", "journal", journal);
+        write(post(commands), second, finish).andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("ENDED_EARLY"))
+            .andExpect(jsonPath("$.summary.workingSets").value(1))
+            .andExpect(jsonPath("$.summary.warmups").value(0))
+            .andExpect(jsonPath("$.summary.workingVolume").value(0));
+        write(post(commands), first, finish).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(4));
+        mvc.perform(get(api + "/current").session(first)).andExpect(status().isNoContent());
+        mvc.perform(get(api).session(first)).andExpect(jsonPath("$[0].id").value(id));
+        mvc.perform(get(api).session(other)).andExpect(jsonPath("$.length()").value(0));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM workout_exercise_history WHERE session_id=?", Integer.class, id)).isEqualTo(1);
+        var next = json.readTree(write(post(api), first, Map.of(
+            "requestKey", UUID.randomUUID(), "source", "PERSONAL", "routineId", copy, "day", 1))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String attempt = api + "/" + next.path("id").asLong();
+        String nextPlank = next.path("journal").path("exercises").get(0).path("id").asText();
+        mvc.perform(get(attempt + "/previous/" + nextPlank).session(first)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.occurrences[0][0].durationSeconds").value(35));
+        write(post(attempt + "/commands"), first, Map.of("requestKey", UUID.randomUUID(), "revision", 1, "action", "CANCEL"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        int profile = client(northStaff, member);
+        int assignment = createWorkout(northStaff, profile, "Rutina de entrenador");
+        createExercise(northStaff, assignment);
+        write(post(api), first, Map.of("requestKey", UUID.randomUUID(), "source", "ASSIGNED", "routineId", assignment))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.planned.source").value("ASSIGNED"))
+            .andExpect(jsonPath("$.planned.exercises[0].sets[0].count").value(3))
+            .andExpect(jsonPath("$.journal.exercises[0].sets.length()").value(3));
+    }
+
     private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {
         int classId = created(write(post("/api/v1/classes"), staff, Map.of(
             "nombre", "Clase de alumnos", "capacidad", 5, "diaSemana", "MONDAY", "hora", "07:30",
