@@ -63,13 +63,13 @@ class PersonalWorkouts {
     public Detail update(String slug, long id, PersonalWorkoutPlan input) {
         var owner = owner(slug, true);
         var current = read(owner, id);
-        if (input.revision() == null || current.revision() != input.revision()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La rutina cambió. Cierra el editor y vuelve a abrirlo.");
-        }
-        scoped("UPDATE personal_workout SET name=:name, method=:method, weekly_plan=:plan, revision=revision+1,"
-                + " updated_at=UTC_TIMESTAMP(6)", owner, id)
+        if (input.revision() == null || current.revision() != input.revision()) throw staleRevision();
+        int changed = scoped("UPDATE personal_workout SET name=:name, method=:method, weekly_plan=:plan,"
+                + " revision=revision+1, updated_at=UTC_TIMESTAMP(6)", " AND id=:id AND revision=:revision", owner)
+            .param("id", id).param("revision", input.revision())
             .param("name", input.name().strip()).param("method", input.method().name())
             .param("plan", json.writeValueAsString(identify(owner, input.days(), current.days()))).update();
+        if (changed != 1) throw staleRevision();
         return read(owner, id);
     }
 
@@ -163,6 +163,10 @@ class PersonalWorkouts {
         var gym = write ? tenants.resolveForWrite(slug) : tenants.resolve(slug);
         if (gym.role() != TenantMembership.Role.MEMBER) throw new AccessDeniedException("Requiere una membresía de socio");
         return new Owner(ActiveTenantResolver.requirePrincipal().identityId(), gym.id());
+    }
+
+    private static ResponseStatusException staleRevision() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "La rutina cambió. Cierra el editor y vuelve a abrirlo.");
     }
 
     private static ResponseStatusException missing() {
