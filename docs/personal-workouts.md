@@ -28,3 +28,11 @@ Una sesión de entrenamiento futura deberá persistir una copia inmutable del pl
 La plantilla Torso-Pierna abre un borrador editable. Requiere guardar para quedar asociada al socio. Los campos de carga, RIR y RPE son opcionales y la plantilla los deja vacíos. El orden se puede cambiar con botones accesibles por teclado. Las rutinas personales no aparecen en el módulo de entrenadores ni en reportes administrativos.
 
 El entrenamiento activo, temporizador, fotografías y estadísticas avanzadas quedan fuera de esta entrega. No hay despliegues ni datos reales.
+
+## Revisión del PR #28
+
+La imagen Temurin instala la corrección de glibc de Ubuntu para CVE-2026-136270. La imagen MySQL actualiza los RPM firmados de OpenSSL y zstd desde Oracle Linux. Los Dockerfiles comprueban las versiones instaladas y la política de publicación sigue evaluando las imágenes reconstruidas con el informe completo de Trivy. [Ubuntu](https://ubuntu.com/security/CVE-2026-136270) · [Oracle Linux OpenSSL](https://linux.oracle.com/errata/ELSA-2026-111466.html) · [Oracle Linux zstd](https://linux.oracle.com/errata/ELSA-2026-109348.html)
+
+Cada ejercicio guardado recibe un UUID del servidor, incluidas las entradas manuales. Los ejercicios elegidos del catálogo conservan también su ID canónico dentro del gimnasio. Una edición o reordenamiento conserva ambos identificadores y una duplicación conserva el linaje de los ejercicios con un ID de rutina nuevo. Un ejercicio manual agregado independientemente tiene su propio UUID aunque se llame igual. Los planes V15 anteriores sin UUID obtienen IDs deterministas derivados de la rutina y su posición previa hasta que una escritura los persiste. El formato sigue dentro del JSON de V15.
+
+Cada ejercicio admite series por repeticiones o por duración en segundos, con campos mutuamente excluyentes. Plancha abdominal usa duración en el borrador Torso-Pierna. Las dos sesiones de la prueba de concurrencia usan la misma revisión y solo una edición puede quedar guardada.
