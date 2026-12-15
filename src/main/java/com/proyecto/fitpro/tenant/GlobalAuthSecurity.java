@@ -56,6 +56,7 @@ class GlobalAuthSecurity {
                 .requestMatchers("/api/v1/classes", "/api/v1/classes/**").authenticated()
                 .requestMatchers("/api/v1/plans", "/api/v1/plans/**", "/api/v1/subscriptions", "/api/v1/subscriptions/**")
                     .authenticated()
+                .requestMatchers("/api/v1/personal-workouts", "/api/v1/personal-workouts/**").authenticated()
                 .requestMatchers("/api/v1/workouts", "/api/v1/workouts/**").authenticated()
                 .requestMatchers("/api/v1/nutrition", "/api/v1/nutrition/**", "/api/v1/progress/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/reports/**").authenticated()

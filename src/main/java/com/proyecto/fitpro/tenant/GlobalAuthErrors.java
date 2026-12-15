@@ -14,12 +14,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {
     GlobalAuthController.class, OperationalProfilesController.class, TenantClassesController.class,
-    TenantPlansSubscriptionsController.class, TenantWorkoutsController.class, TenantNutritionProgressController.class,
+    TenantPlansSubscriptionsController.class, TenantWorkoutsController.class, PersonalWorkoutsController.class, TenantNutritionProgressController.class,
     TenantReportsController.class, PlatformController.class, GymOperationsController.class
 })
 class GlobalAuthErrors {
@@ -27,7 +28,7 @@ class GlobalAuthErrors {
     private static final Logger log = LoggerFactory.getLogger(GlobalAuthErrors.class);
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
-        MethodArgumentTypeMismatchException.class})
+        MethodArgumentTypeMismatchException.class, HandlerMethodValidationException.class})
     ProblemDetail invalidBody() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Los datos enviados no son válidos");
     }

@@ -48,7 +48,7 @@ async function selectGym(page: Page) {
 }
 
 async function noOverflow(page: Page) {
-  for (const width of [320, 768, 1440]) {
+  for (const width of [320, 375, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   }
@@ -145,6 +145,48 @@ test('operational lifecycle, five roles, MFA, failures and revocation on a real 
     await noOverflow(memberPage)
     await checkTheme(memberPage)
     await request(member, '/reports/dashboard', undefined, slug, 403)
+
+    await memberPage.goto(path('rutinas'))
+    await expect(memberPage.getByRole('heading', { name: 'Rutinas asignadas por entrenadores' })).toBeVisible()
+    await memberPage.getByRole('link', { name: 'Importar Torso-Pierna' }).click()
+    await noOverflow(memberPage)
+    await memberPage.getByLabel('Nombre de la rutina').fill('Plan privado E2E')
+    await memberPage.getByRole('button', { name: 'Guardar rutina' }).click()
+    await expect(memberPage).toHaveURL(/\/personales\/\d+$/)
+    const privateId = Number(memberPage.url().split('/').pop())
+    const saved = await request(member, '/personal-workouts/' + privateId, undefined, slug)
+    expect(saved.days[0].exercises[0].sets[0].loadKg).toBeNull()
+    expect(saved.days[6].type).toBe('REST')
+    const plank = saved.days[1].exercises.find((exercise: { name: string }) => exercise.name === 'Plancha abdominal')
+    expect(plank.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(plank).toMatchObject({ measurement: 'DURATION', sets: [{ durationSeconds: 30, minReps: null, maxReps: null }] })
+    await memberPage.reload()
+    await expect(memberPage.getByLabel('Nombre de la rutina')).toHaveValue('Plan privado E2E')
+    await memberPage.getByRole('button', { name: /Martes/ }).click()
+    await expect(memberPage.getByLabel('Nombre del día')).toHaveValue('Pierna A')
+    await request(member, '/personal-workouts/' + privateId, { ...saved, name: 'Plan editado E2E' }, slug, 200, 'PUT')
+    await request(member, '/personal-workouts/' + privateId, { ...saved, name: 'Cambio obsoleto' }, slug, 409, 'PUT')
+    for (const staff of [owner, admin, trainer]) {
+      await request(staff, '/personal-workouts/' + privateId, undefined, slug, 403)
+    }
+    await request(global, '/personal-workouts/' + privateId, undefined, undefined, 409)
+    const copied = await request(member, '/personal-workouts/' + privateId + '/duplicate', {}, slug, 201)
+    expect(copied.name).toBe('Copia de Plan editado E2E')
+    expect(copied.days).toEqual(saved.days)
+    await request(member, '/personal-workouts/' + copied.id, {}, slug, 204, 'DELETE')
+    await request(member, '/personal-workouts/' + copied.id, undefined, slug, 404)
+
+    const secondSlug = slug + '-sur'
+    const secondGym = await request(global, '/platform/gyms', {
+      slug: secondSlug, gym: { name: 'Gimnasio Sur E2E', zone: 'UTC' }, ownerId,
+    })
+    const memberIdentity = await findIdentity(emails.member)
+    await request(global, '/platform/gyms/' + secondGym.id + '/memberships/' + memberIdentity,
+      { role: 'MEMBER', status: 'ACTIVE' }, undefined, 200, 'PUT')
+    await request(member, '/auth/gym', { slug: secondSlug })
+    await request(member, '/personal-workouts/' + privateId, undefined, secondSlug, 404)
+    await request(member, '/personal-workouts/' + privateId, undefined, slug, 409)
+    await request(member, '/auth/gym', { slug })
     await request(member, '/attendance/redeem', { token: code }, slug)
     await request(member, '/attendance/redeem', { token: code }, slug, 409)
     const visit = await request(member, '/attendance/reconcile', { token: code }, slug)

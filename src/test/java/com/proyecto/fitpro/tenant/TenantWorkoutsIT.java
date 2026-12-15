@@ -28,6 +28,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -287,6 +288,91 @@ class TenantWorkoutsIT {
         assertThat(legacyExercises.findById(scopedExercise)).isEmpty();
         assertThat(legacyExercises.findById(oldExercise)).isPresent();
         mvc.perform(get(exercises(scoped) + "/" + scopedExercise).session(northStaff)).andExpect(status().isOk());
+    }
+
+    @Test
+    void rutinasPersonalesSonPrivadasParaElSocioYParaElGimnasio() throws Exception {
+        String personal = "/api/v1/personal-workouts";
+        var identity = identity(north, TenantMembership.Role.MEMBER);
+        var member = login(identity, north);
+        var other = login(identity(north, TenantMembership.Role.MEMBER), north);
+        memberships.saveAndFlush(new TenantMembership(identity, south, TenantMembership.Role.MEMBER,
+            TenantMembership.Status.ACTIVE));
+        var southSession = login(identity, south);
+        var sets = List.of(Map.of("type", "WORKING", "minReps", 8, "maxReps", 12, "restSeconds", 90));
+        var exercise = Map.of("name", "Sentadilla", "notes", "Pausa breve", "sets", sets);
+        var training = Map.of("title", "Pierna", "type", "TRAINING", "exercises", List.of(exercise));
+        var rest = Map.of("title", "Descanso", "type", "REST", "exercises", List.of());
+        var days = List.of(training, rest, rest, rest, rest, rest, rest);
+        var input = Map.of("name", "Rutina privada", "method", "STRENGTH", "days", days);
+        int id = created(write(post(personal), member, input));
+        String record = personal + "/" + id;
+        mvc.perform(get(record).session(member)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.days[0].exercises[0].sets[0].minReps").value(8));
+        mvc.perform(get(record).session(other)).andExpect(status().isNotFound());
+        mvc.perform(get(record).session(southSession)).andExpect(status().isNotFound());
+        mvc.perform(get(record).session(northStaff)).andExpect(status().isForbidden());
+        mvc.perform(get(record).session(member).header("X-Fortiva-Tenant", south.getSlug()))
+            .andExpect(status().isConflict());
+        write(put(record), other, input).andExpect(status().isNotFound());
+        write(delete(record), other, Map.of()).andExpect(status().isNotFound());
+        write(post(record + "/duplicate"), other, Map.of()).andExpect(status().isNotFound());
+        write(post(personal), member, Map.of("name", "Inválida", "method", "CUSTOM", "days", List.of(rest)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(WORKOUTS).session(northStaff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void dosSesionesCompitenPorLaMismaRevisionSinPerderLosIdentificadores() throws Exception {
+        String personal = "/api/v1/personal-workouts";
+        var owner = identity(north, TenantMembership.Role.MEMBER);
+        var first = login(owner, north);
+        var second = login(owner, north);
+        var rest = new PersonalWorkoutPlan.Day("Descanso", PersonalWorkoutPlan.DayType.REST, List.of());
+        var timed = new PersonalWorkoutPlan.Series(PersonalWorkoutPlan.SetType.WORKING,
+            null, null, 35, null, 90, null, null);
+        var plank = new PersonalWorkoutPlan.Exercise(null, null, "Plancha", "",
+            PersonalWorkoutPlan.Measurement.DURATION, List.of(timed));
+        var training = new PersonalWorkoutPlan.Day("Core", PersonalWorkoutPlan.DayType.TRAINING, List.of(plank));
+        var draft = new PersonalWorkoutPlan("Sesiones", PersonalWorkoutPlan.Method.CUSTOM, null,
+            List.of(training, rest, rest, rest, rest, rest, rest));
+        int id = created(write(post(personal), first, draft));
+        String url = personal + "/" + id;
+        String initial = mvc.perform(get(url).session(first)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String secondSnapshot = mvc.perform(get(url).session(second)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(secondSnapshot).isEqualTo(initial);
+        var parsed = json.readTree(initial);
+        var exerciseId = java.util.UUID.fromString(parsed.path("days").get(0).path("exercises").get(0).path("id").asText());
+        var renamed = new PersonalWorkoutPlan.Exercise(exerciseId, null, "Plancha lateral", "", plank.measurement(), plank.sets());
+        var edited = new PersonalWorkoutPlan.Day(training.title(), training.type(), List.of(renamed));
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var writers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var jobs = List.of(first, second).stream().map(session -> writers.submit(() -> {
+                start.await();
+                return write(put(url), session, new PersonalWorkoutPlan("Cambio " + session.getId(), draft.method(), 1,
+                    List.of(edited, rest, rest, rest, rest, rest, rest))).andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            assertThat(List.of(jobs.get(0).get(20, java.util.concurrent.TimeUnit.SECONDS),
+                jobs.get(1).get(20, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        }
+        mvc.perform(get(url).session(second)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.revision").value(2))
+            .andExpect(jsonPath("$.days[0].exercises[0].id").value(exerciseId.toString()))
+            .andExpect(jsonPath("$.days[0].exercises[0].name").value("Plancha lateral"))
+            .andExpect(jsonPath("$.days[0].exercises[0].sets[0].durationSeconds").value(35));
+        write(post(url + "/duplicate"), first, Map.of()).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.days[0].exercises[0].id").value(exerciseId.toString()));
+        write(post(personal), first, new PersonalWorkoutPlan("ID ajeno", draft.method(), null,
+            List.of(edited, rest, rest, rest, rest, rest, rest))).andExpect(status().isBadRequest());
+        var invalid = new PersonalWorkoutPlan.Exercise(null, null, "Incompleto", "",
+            PersonalWorkoutPlan.Measurement.REPS, List.of(timed));
+        write(post(personal), first, new PersonalWorkoutPlan("Medida incoherente", draft.method(), null,
+            List.of(new PersonalWorkoutPlan.Day("Core", training.type(), List.of(invalid)), rest, rest, rest, rest, rest, rest)))
+            .andExpect(status().isBadRequest());
     }
 
     private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {

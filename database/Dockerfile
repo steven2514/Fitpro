@@ -7,6 +7,14 @@ RUN python -m pip install --disable-pip-version-check --no-cache-dir --no-compil
     --require-hashes --only-binary=:all: --no-deps --target /packages -r /requirements.txt
 
 FROM mysql:8.4.13.1@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+RUN microdnf upgrade -y --refresh openssl openssl-libs zstd libzstd \
+    && for package in openssl openssl-libs; do \
+        test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$package")" = 3.5.10-1.0.1.el9_9 || exit 1; \
+    done \
+    && for package in zstd libzstd; do \
+        test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' "$package")" = 1.5.5-1.el9_9.1 || exit 1; \
+    done \
+    && microdnf clean all
 COPY --from=gosu /out/gosu /usr/local/bin/gosu
 # Upgrade complete distributions in MySQL Shell's embedded Python 3.13.
 RUN cd /usr/lib/mysqlsh/lib/python3.13/site-packages && \
