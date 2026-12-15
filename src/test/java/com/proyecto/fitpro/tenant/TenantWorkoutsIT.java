@@ -323,6 +323,58 @@ class TenantWorkoutsIT {
             .andExpect(jsonPath("$.total").value(0));
     }
 
+    @Test
+    void dosSesionesCompitenPorLaMismaRevisionSinPerderLosIdentificadores() throws Exception {
+        String personal = "/api/v1/personal-workouts";
+        var owner = identity(north, TenantMembership.Role.MEMBER);
+        var first = login(owner, north);
+        var second = login(owner, north);
+        var rest = new PersonalWorkoutPlan.Day("Descanso", PersonalWorkoutPlan.DayType.REST, List.of());
+        var timed = new PersonalWorkoutPlan.Series(PersonalWorkoutPlan.SetType.WORKING,
+            null, null, 35, null, 90, null, null);
+        var plank = new PersonalWorkoutPlan.Exercise(null, null, "Plancha", "",
+            PersonalWorkoutPlan.Measurement.DURATION, List.of(timed));
+        var training = new PersonalWorkoutPlan.Day("Core", PersonalWorkoutPlan.DayType.TRAINING, List.of(plank));
+        var draft = new PersonalWorkoutPlan("Sesiones", PersonalWorkoutPlan.Method.CUSTOM, null,
+            List.of(training, rest, rest, rest, rest, rest, rest));
+        int id = created(write(post(personal), first, draft));
+        String url = personal + "/" + id;
+        String initial = mvc.perform(get(url).session(first)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String secondSnapshot = mvc.perform(get(url).session(second)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(secondSnapshot).isEqualTo(initial);
+        var parsed = json.readTree(initial);
+        var exerciseId = java.util.UUID.fromString(parsed.path("days").get(0).path("exercises").get(0).path("id").asText());
+        var renamed = new PersonalWorkoutPlan.Exercise(exerciseId, null, "Plancha lateral", "", plank.measurement(), plank.sets());
+        var edited = new PersonalWorkoutPlan.Day(training.title(), training.type(), List.of(renamed));
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var writers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var jobs = List.of(first, second).stream().map(session -> writers.submit(() -> {
+                start.await();
+                return write(put(url), session, new PersonalWorkoutPlan("Cambio " + session.getId(), draft.method(), 1,
+                    List.of(edited, rest, rest, rest, rest, rest, rest))).andReturn().getResponse().getStatus();
+            })).toList();
+            start.countDown();
+            assertThat(List.of(jobs.get(0).get(20, java.util.concurrent.TimeUnit.SECONDS),
+                jobs.get(1).get(20, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 409);
+        }
+        mvc.perform(get(url).session(second)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.revision").value(2))
+            .andExpect(jsonPath("$.days[0].exercises[0].id").value(exerciseId.toString()))
+            .andExpect(jsonPath("$.days[0].exercises[0].name").value("Plancha lateral"))
+            .andExpect(jsonPath("$.days[0].exercises[0].sets[0].durationSeconds").value(35));
+        write(post(url + "/duplicate"), first, Map.of()).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.days[0].exercises[0].id").value(exerciseId.toString()));
+        write(post(personal), first, new PersonalWorkoutPlan("ID ajeno", draft.method(), null,
+            List.of(edited, rest, rest, rest, rest, rest, rest))).andExpect(status().isBadRequest());
+        var invalid = new PersonalWorkoutPlan.Exercise(null, null, "Incompleto", "",
+            PersonalWorkoutPlan.Measurement.REPS, List.of(timed));
+        write(post(personal), first, new PersonalWorkoutPlan("Medida incoherente", draft.method(), null,
+            List.of(new PersonalWorkoutPlan.Day("Core", training.type(), List.of(invalid)), rest, rest, rest, rest, rest, rest)))
+            .andExpect(status().isBadRequest());
+    }
+
     private int enroll(MockHttpSession staff, int trainer, int client) throws Exception {
         int classId = created(write(post("/api/v1/classes"), staff, Map.of(
             "nombre", "Clase de alumnos", "capacidad", 5, "diaSemana", "MONDAY", "hora", "07:30",

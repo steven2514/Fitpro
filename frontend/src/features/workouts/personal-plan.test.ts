@@ -19,3 +19,10 @@ it('reorders a copy while retaining exercise notes and sets', () => {
   expect(ordered[0]).toBe(exercises[1])
   expect(moveExercise(exercises, 0, -1)).toEqual(exercises)
 })
+
+it('configures the plank by duration and leaves the other torso exercises in repetitions', () => {
+  const plan = torsoPierna()
+  const plank = plan.days[1]?.exercises.find(exercise => exercise.name === 'Plancha abdominal')
+  expect(plank).toMatchObject({ measurement: 'DURATION', sets: [{ durationSeconds: 30, minReps: null, maxReps: null }] })
+  expect(plan.days[0]?.exercises[0]).toMatchObject({ measurement: 'REPS', sets: [{ durationSeconds: null, minReps: 8 }] })
+})

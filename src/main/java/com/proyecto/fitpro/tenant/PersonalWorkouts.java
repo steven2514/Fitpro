@@ -9,7 +9,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Service
 class PersonalWorkouts {
@@ -46,7 +54,10 @@ class PersonalWorkouts {
     }
 
     @Transactional
-    public Detail create(String slug, PersonalWorkoutPlan input) { return insert(owner(slug, true), input); }
+    public Detail create(String slug, PersonalWorkoutPlan input) {
+        var owner = owner(slug, true);
+        return insert(owner, input.name(), input.method(), identify(owner, input.days(), List.of()));
+    }
 
     @Transactional
     public Detail update(String slug, long id, PersonalWorkoutPlan input) {
@@ -58,7 +69,7 @@ class PersonalWorkouts {
         scoped("UPDATE personal_workout SET name=:name, method=:method, weekly_plan=:plan, revision=revision+1,"
                 + " updated_at=UTC_TIMESTAMP(6)", owner, id)
             .param("name", input.name().strip()).param("method", input.method().name())
-            .param("plan", json.writeValueAsString(input.days())).update();
+            .param("plan", json.writeValueAsString(identify(owner, input.days(), current.days()))).update();
         return read(owner, id);
     }
 
@@ -69,8 +80,8 @@ class PersonalWorkouts {
         String prefix = "Copia de ";
         String name = original.name();
         int length = Math.min(name.codePointCount(0, name.length()), 100 - prefix.length());
-        return insert(owner, new PersonalWorkoutPlan(prefix + name.substring(0, name.offsetByCodePoints(0, length)),
-            original.method(), null, original.days()));
+        return insert(owner, prefix + name.substring(0, name.offsetByCodePoints(0, length)),
+            original.method(), original.days());
     }
 
     @Transactional
@@ -78,7 +89,8 @@ class PersonalWorkouts {
         if (scoped("DELETE FROM personal_workout", owner(slug, true), id).update() == 0) throw missing();
     }
 
-    private Detail insert(Owner owner, PersonalWorkoutPlan input) {
+    private Detail insert(Owner owner, String name, PersonalWorkoutPlan.Method method,
+                          List<PersonalWorkoutPlan.Day> days) {
         if (scoped("SELECT COUNT(*) FROM personal_workout", "", owner).query(Long.class).single() >= 100) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Alcanzaste el límite de 100 rutinas personales.");
         }
@@ -87,8 +99,8 @@ class PersonalWorkouts {
                 INSERT INTO personal_workout(tenant_id, identity_id, name, method, weekly_plan, updated_at)
                 VALUES (:tenant, :identity, :name, :method, :plan, UTC_TIMESTAMP(6))
                 """).param("tenant", owner.tenant()).param("identity", owner.identity())
-            .param("name", input.name().strip()).param("method", input.method().name())
-            .param("plan", json.writeValueAsString(input.days())).update(key, "id");
+            .param("name", name.strip()).param("method", method.name())
+            .param("plan", json.writeValueAsString(days)).update(key, "id");
         return read(owner, key.getKey().longValue());
     }
 
@@ -96,8 +108,46 @@ class PersonalWorkouts {
         return scoped("SELECT id, name, method, revision, weekly_plan FROM personal_workout", owner, id)
             .query((rs, row) -> new Detail(rs.getLong(1), rs.getString(2),
                 PersonalWorkoutPlan.Method.valueOf(rs.getString(3)), rs.getInt(4),
-                json.readValue(rs.getString(5), new TypeReference<List<PersonalWorkoutPlan.Day>>() {})))
+                normalizeStored(id, json.readValue(rs.getString(5), new TypeReference<List<PersonalWorkoutPlan.Day>>() {}))))
             .optional().orElseThrow(PersonalWorkouts::missing);
+    }
+
+    private List<PersonalWorkoutPlan.Day> identify(Owner owner, List<PersonalWorkoutPlan.Day> days,
+                                                    List<PersonalWorkoutPlan.Day> previous) {
+        Map<UUID, PersonalWorkoutPlan.Exercise> existing = previous.stream().flatMap(day -> day.exercises().stream())
+            .collect(Collectors.toMap(PersonalWorkoutPlan.Exercise::id, Function.identity()));
+        var used = new HashSet<UUID>();
+        var verifiedCatalog = new HashSet<Long>();
+        return days.stream().map(day -> new PersonalWorkoutPlan.Day(day.title(), day.type(), day.exercises().stream()
+            .map(exercise -> {
+                if (exercise.id() == null) {
+                    if (exercise.catalogId() != null && verifiedCatalog.add(exercise.catalogId())) {
+                        catalog.catalogEntry(owner.tenant(), exercise.catalogId());
+                    }
+                    return exercise.withId(UUID.randomUUID());
+                }
+                var original = existing.get(exercise.id());
+                if (original == null || !used.add(exercise.id()) || !Objects.equals(original.catalogId(), exercise.catalogId())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de ejercicio no válido para esta rutina");
+                }
+                return exercise.withId(exercise.id());
+            }).toList())).toList();
+    }
+
+    static List<PersonalWorkoutPlan.Day> normalizeStored(long workoutId, List<PersonalWorkoutPlan.Day> days) {
+        return IntStream.range(0, days.size()).mapToObj(dayIndex -> {
+            var day = days.get(dayIndex);
+            var exercises = IntStream.range(0, day.exercises().size()).mapToObj(position -> {
+                var exercise = day.exercises().get(position);
+                UUID id = exercise.id();
+                if (id == null) {
+                    String key = "ritunex:personal:" + workoutId + ":" + dayIndex + ":" + position;
+                    id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+                }
+                return exercise.withId(id);
+            }).toList();
+            return new PersonalWorkoutPlan.Day(day.title(), day.type(), exercises);
+        }).toList();
     }
 
     private JdbcClient.StatementSpec scoped(String sql, String suffix, Owner owner) {

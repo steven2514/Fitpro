@@ -6,8 +6,8 @@ import type { Gym } from '../../api/auth'
 import { ApiError, tenantRequest } from '../../api/http'
 import { Pager } from '../../shared/profiles'
 import { BillingProblem } from '../subscriptions/shared'
-import { blankPlan, dayTypes, methods, moveExercise, newExercise, newSeries, torsoPierna, weekdayNames,
-  type Day, type Exercise, type PersonalRoutine, type PersonalSummary, type Plan, type Series } from './personal-plan'
+import { blankPlan, dayTypes, methods, moveExercise, newExercise, newSeries, setTarget, torsoPierna, weekdayNames,
+  type Day, type Exercise, type Measurement, type PersonalRoutine, type PersonalSummary, type Plan, type Series } from './personal-plan'
 import './personal.css'
 
 const api = '/personal-workouts'
@@ -35,7 +35,7 @@ function PersonalList({ gym }: { gym: Gym }) {
 
 export { PersonalList }
 
-function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string) => void; full: boolean }) {
+function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string, catalogId?: number) => void; full: boolean }) {
   const [name, setName] = useState('')
   const [criteria, setCriteria] = useState({ q: '', page: 0 })
   const params = new URLSearchParams({ q: criteria.q, page: String(criteria.page) })
@@ -59,7 +59,7 @@ function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string) =
     {query.data?.items.length === 0 && <p className="empty-state">No se encontraron ejercicios.</p>}
     {!!query.data?.items.length && <><ul className="personal-catalog">
       {query.data.items.map(exercise => <li key={exercise.id}>
-        <button type="button" className="secondary" disabled={full} onClick={() => onAdd(exercise.nombre)}>
+        <button type="button" className="secondary" disabled={full} onClick={() => onAdd(exercise.nombre, exercise.id)}>
           {exercise.nombre}{exercise.grupoMuscular && <small>{exercise.grupoMuscular}</small>}
         </button>
       </li>)}
@@ -67,10 +67,11 @@ function CatalogPicker({ gym, onAdd, full }: { gym: Gym; onAdd: (name: string) =
   </details>
 }
 
-function SetEditor({ series, change, remove, index }: {
+function SetEditor({ series, measurement, change, remove, index }: {
+  measurement: Measurement
   series: Series; change: (value: Series) => void; remove?: () => void; index: number
 }) {
-  function numeric(key: keyof Pick<Series, 'minReps' | 'maxReps' | 'restSeconds' | 'loadKg' | 'rir' | 'rpe'>,
+  function numeric(key: keyof Pick<Series, 'minReps' | 'maxReps' | 'durationSeconds' | 'restSeconds' | 'loadKg' | 'rir' | 'rpe'>,
                    label: string, min: number, max: number, step = 1, required = false) {
     return <label>{label}<input type="number" inputMode="decimal" min={min} max={max} step={step} required={required}
       value={series[key] ?? ''} onChange={e => change({ ...series, [key]: e.target.value === '' ? null : e.target.valueAsNumber })} /></label>
@@ -82,8 +83,10 @@ function SetEditor({ series, change, remove, index }: {
         onChange={e => change({ ...series, type: e.target.value as Series['type'] })}>
         <option value="WARMUP">Aproximación</option><option value="WORKING">Efectiva</option>
       </select></label>
-      {numeric('minReps', 'Repeticiones mín.', 1, 200, 1, true)}
-      {numeric('maxReps', 'Repeticiones máx.', series.minReps || 1, 200, 1, true)}
+      {measurement === 'DURATION' ? numeric('durationSeconds', 'Duración (s)', 1, 3600, 1, true) : <>
+        {numeric('minReps', 'Repeticiones mín.', 1, 200, 1, true)}
+        {numeric('maxReps', 'Repeticiones máx.', series.minReps || 1, 200, 1, true)}
+      </>}
       {numeric('loadKg', 'Carga (kg)', 0, 9999, .01)}
       {numeric('restSeconds', 'Descanso (s)', 0, 3600, 1, true)}
       {numeric('rir', 'RIR', 0, 10)}
@@ -106,14 +109,18 @@ function ExerciseEditor({ item, index, change, move, remove, count }: {
     </div>
     <label>Nombre<input value={item.name} maxLength={150} required onChange={e => change({ ...item, name: e.target.value })} /></label>
     <label>Notas<textarea value={item.notes} maxLength={1000} onChange={e => change({ ...item, notes: e.target.value })} /></label>
-    {item.sets.map((series, setIndex) => <SetEditor key={setIndex} series={series} index={setIndex}
+    <label>Medida<select value={item.measurement} onChange={e => {
+      const measurement = e.target.value as Measurement
+      change({ ...item, measurement, sets: item.sets.map(series => ({ ...series, ...setTarget(measurement) })) })
+    }}><option value="REPS">Repeticiones</option><option value="DURATION">Duración</option></select></label>
+    {item.sets.map((series, setIndex) => <SetEditor key={setIndex} series={series} index={setIndex} measurement={item.measurement}
       change={value => change({ ...item, sets: item.sets.map((entry, i) => i === setIndex ? value : entry) })}
       remove={item.sets.length > 1 ? () => change({ ...item, sets: item.sets.filter((_, i) => i !== setIndex) }) : undefined} />)}
     <div className="personal-actions">
       <button className="secondary" type="button" disabled={item.sets.length >= 20}
-        onClick={() => change({ ...item, sets: [...item.sets, newSeries('WARMUP')] })}>Añadir aproximación</button>
+        onClick={() => change({ ...item, sets: [...item.sets, newSeries('WARMUP', item.measurement)] })}>Añadir aproximación</button>
       <button className="secondary" type="button" disabled={item.sets.length >= 20}
-        onClick={() => change({ ...item, sets: [...item.sets, newSeries()] })}>Añadir serie efectiva</button>
+        onClick={() => change({ ...item, sets: [...item.sets, newSeries('WORKING', item.measurement)] })}>Añadir serie efectiva</button>
     </div>
   </details>
 }
@@ -131,12 +138,12 @@ function DayEditor({ gym, day, change }: { gym: Gym; day: Day; change: (day: Day
     </div>
     {day.type === 'TRAINING' && <>
       {day.exercises.length === 0 && <p className="empty-state">Añade los ejercicios de este día.</p>}
-      {day.exercises.map((item, index) => <ExerciseEditor key={index} item={item} index={index} count={day.exercises.length}
+      {day.exercises.map((item, index) => <ExerciseEditor key={item.id ?? 'draft-' + index} item={item} index={index} count={day.exercises.length}
         change={value => setExercises(day.exercises.map((entry, i) => i === index ? value : entry))}
         remove={() => setExercises(day.exercises.filter((_, i) => i !== index))}
         move={offset => setExercises(moveExercise(day.exercises, index, offset))} />)}
       <CatalogPicker gym={gym} full={day.exercises.length >= 30}
-        onAdd={name => setExercises([...day.exercises, newExercise(name)])} />
+        onAdd={(name, catalogId) => setExercises([...day.exercises, newExercise(name, catalogId)])} />
     </>}
   </div>
 }
@@ -171,7 +178,9 @@ function PlanEditor({ gym, initial, id }: { gym: Gym; initial: Plan; id?: number
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const invalid = plan.days.findIndex(day => !day.title.trim() || day.exercises.some(exercise => !exercise.name.trim()
-      || exercise.sets.some(series => !series.minReps || !series.maxReps || series.maxReps < series.minReps || series.restSeconds === null)))
+      || exercise.sets.some(series => series.restSeconds === null || (exercise.measurement === 'DURATION'
+        ? !series.durationSeconds
+        : !series.minReps || !series.maxReps || series.maxReps < series.minReps))))
     if (invalid >= 0 || !plan.name.trim()) {
       if (invalid >= 0) setDayIndex(invalid)
       setFeedback('Revisa el nombre y las series de la rutina.')

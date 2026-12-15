@@ -2,28 +2,36 @@ export const weekdayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes
 export const methods = { HEAVY_DUTY: 'Heavy Duty', HYPERTROPHY: 'Hipertrofia', STRENGTH: 'Fuerza', CUSTOM: 'Personalizado' } as const
 export const dayTypes = { TRAINING: 'Entrenamiento', RECOVERY: 'Recuperación', REST: 'Descanso' } as const
 
+export type Measurement = 'REPS' | 'DURATION'
 export type Series = {
-  type: 'WARMUP' | 'WORKING'; minReps: number; maxReps: number; loadKg: number | null;
+  type: 'WARMUP' | 'WORKING'; minReps: number | null; maxReps: number | null; durationSeconds: number | null; loadKg: number | null;
   restSeconds: number; rir: number | null; rpe: number | null
 }
-export type Exercise = { name: string; notes: string; sets: Series[] }
+export type Exercise = { id?: string; catalogId?: number | null; name: string; notes: string; measurement: Measurement; sets: Series[] }
 export type Day = { title: string; type: keyof typeof dayTypes; exercises: Exercise[] }
 export type Plan = { name: string; method: keyof typeof methods; days: Day[]; revision?: number }
 export type PersonalRoutine = Plan & { id: number; revision: number }
 export type PersonalSummary = Pick<PersonalRoutine, 'id' | 'name' | 'method' | 'revision'>
 
-export function newSeries(type: Series['type'] = 'WORKING'): Series {
-  return { type, minReps: 8, maxReps: 12, loadKg: null, restSeconds: 90, rir: null, rpe: null }
+export function newSeries(type: Series['type'] = 'WORKING', measurement: Measurement = 'REPS'): Series {
+  return { type, ...setTarget(measurement), loadKg: null, restSeconds: 90, rir: null, rpe: null }
 }
-export function newExercise(name: string): Exercise {
-  return { name, notes: '', sets: [newSeries()] }
+
+export function setTarget(measurement: Measurement) {
+  return measurement === 'DURATION'
+    ? { minReps: null, maxReps: null, durationSeconds: 30 }
+    : { minReps: 8, maxReps: 12, durationSeconds: null }
+}
+
+export function newExercise(name: string, catalogId?: number, measurement: Measurement = 'REPS'): Exercise {
+  return { name, catalogId, notes: '', measurement, sets: [newSeries('WORKING', measurement)] }
 }
 export function blankPlan(): Plan {
   return { name: '', method: 'CUSTOM', days: weekdayNames.map(() => ({ title: 'Descanso', type: 'REST', exercises: [] })) }
 }
 export function torsoPierna(): Plan {
   function training(title: string, ...names: string[]): Day {
-    return { title, type: 'TRAINING', exercises: names.map(newExercise) }
+    return { title, type: 'TRAINING', exercises: names.map(name => newExercise(name, undefined, name === 'Plancha abdominal' ? 'DURATION' : 'REPS')) }
   }
   return {
     name: 'Torso-Pierna', method: 'HYPERTROPHY', days: [
